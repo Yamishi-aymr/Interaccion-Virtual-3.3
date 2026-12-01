@@ -24,10 +24,11 @@ const HUD_CONFIG = {
 
     pinchDistance: 0.13,
 
-    // El botón de salida permanece cerca del usuario.
-    exitButtonDistance: 0.78,
+    // Tiempo que el usuario debe mirar el botón para activarlo.
+    gazeExitDuration: 1.5,
 
-    exitGazeSeconds: 1.6
+    // Distancia a la que se presenta el botón de salida frente a la cámara.
+    exitButtonDistance: 0.95
 
 };
 
@@ -374,8 +375,8 @@ export function createHUD(camera, {
         const mesh = new THREE.Mesh(
 
             new THREE.PlaneGeometry(
-                options.width || 0.38,
-                options.height || 0.12
+                options.width ?? 0.38,
+                options.height ?? 0.12
             ),
 
             material
@@ -392,8 +393,6 @@ export function createHUD(camera, {
 
 
         buttonGroup.position.set(
-
-            options.x ?? x,
 
             options.y ?? -0.49,
 
@@ -432,20 +431,19 @@ export function createHUD(camera, {
 
     const exitButton = createButton(
 
-        'SALIR DE VR',
+        'SALIR VR',
 
         '#FF5577',
 
-        0,
+        0.22,
 
         'exit',
 
         {
-            x: 0,
-            y: -0.34,
-            z: -HUD_CONFIG.exitButtonDistance,
-            width: 0.52,
-            height: 0.17
+            width: 0.48,
+            height: 0.16,
+            y: -0.52,
+            z: -HUD_CONFIG.exitButtonDistance
         }
 
     );
@@ -490,6 +488,15 @@ export function createHUD(camera, {
 
 
     let disposed = false;
+
+    // Raycast desde el centro de la vista: permite activar SALIR VR
+    // mirando el botón, sin depender de manos, pinza ni DOM Overlay.
+    const gazeRaycaster = new THREE.Raycaster();
+    const gazeOrigin = new THREE.Vector3();
+    const gazeDirection = new THREE.Vector3();
+    let gazeExitElapsed = 0;
+    let gazeExitTriggered = false;
+    let gazeExitCooldown = 0;
 
 
     // =================================
@@ -582,104 +589,42 @@ export function createHUD(camera, {
                 }
 
 
-                activateButton(button);
+                button.userData.cooldown = true;
+
+
+                if (button.userData.action === 'reset') {
+
+                    if (typeof onReset === 'function') {
+
+                        onReset();
+
+                    }
+
+                }
+
+
+                if (button.userData.action === 'exit') {
+
+                    if (typeof onExit === 'function') {
+
+                        onExit();
+
+                    }
+
+                }
+
+
+                setTimeout(() => {
+
+                    button.userData.cooldown = false;
+
+                }, 700);
 
 
                 break;
 
             }
 
-        }
-
-    }
-
-
-    // =================================
-    // EJECUTAR ACCIÓN DE UN BOTÓN
-    // =================================
-
-    function activateButton(button) {
-
-        if (!button || button.userData.cooldown) return;
-
-        button.userData.cooldown = true;
-
-        if (button.userData.action === 'reset' && typeof onReset === 'function') {
-            onReset();
-        }
-
-        if (button.userData.action === 'exit' && typeof onExit === 'function') {
-            onExit();
-        }
-
-        setTimeout(() => {
-            button.userData.cooldown = false;
-        }, 700);
-
-    }
-
-
-    // =================================
-    // ACTIVAR SALIDA CON CONTROLADOR VR
-    // =================================
-
-    const controllerRaycaster = new THREE.Raycaster();
-    const controllerDirection = new THREE.Vector3(0, 0, -1);
-    const gazeRaycaster = new THREE.Raycaster();
-    const gazeOrigin = new THREE.Vector3();
-    const gazeDirection = new THREE.Vector3();
-    let exitGazeTime = 0;
-    let exitGazeActive = false;
-
-    function handleControllerSelect(controller) {
-
-        if (disposed || !group.visible || !controller) return false;
-
-        controller.updateMatrixWorld(true);
-        controllerRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
-        controllerDirection.set(0, 0, -1).applyQuaternion(controller.quaternion).normalize();
-        controllerRaycaster.ray.direction.copy(controllerDirection);
-
-        const hits = controllerRaycaster.intersectObject(exitButton, true);
-
-        if (!hits.length) return false;
-
-        activateButton(exitButton);
-        return true;
-
-    }
-
-
-    // =================================
-    // SALIDA POR MIRADA (SIN PINZA NI MANDOS)
-    // =================================
-
-    function updateGazeExit(deltaTime) {
-
-        if (disposed || !group.visible || !camera) return;
-
-        camera.getWorldPosition(gazeOrigin);
-        camera.getWorldDirection(gazeDirection);
-        gazeRaycaster.set(gazeOrigin, gazeDirection);
-
-        const lookingAtExit = gazeRaycaster.intersectObject(exitButton, true).length > 0;
-
-        if (lookingAtExit) {
-            exitGazeTime += deltaTime;
-            if (!exitGazeActive) {
-                exitGazeActive = true;
-                exitButton.scale.setScalar(1.08);
-            }
-            if (exitGazeTime >= HUD_CONFIG.exitGazeSeconds) {
-                exitGazeTime = 0;
-                activateButton(exitButton);
-            }
-        } else {
-            exitGazeTime = 0;
-            if (exitGazeActive) {
-                exitGazeActive = false;
-                exitButton.scale.setScalar(1);
-            }
         }
 
     }
@@ -746,6 +691,47 @@ export function createHUD(camera, {
 
 
     // =================================
+    // ACTIVAR SALIDA MIRANDO EL BOTÓN
+    // =================================
+
+    function updateGazeExit(deltaTime = 1 / 60) {
+
+        if (disposed || !group.visible || typeof onExit !== 'function') {
+            gazeExitElapsed = 0;
+            return;
+        }
+
+        if (gazeExitCooldown > 0) {
+            gazeExitCooldown = Math.max(0, gazeExitCooldown - deltaTime);
+            return;
+        }
+
+        camera.getWorldPosition(gazeOrigin);
+        camera.getWorldDirection(gazeDirection);
+        gazeRaycaster.set(gazeOrigin, gazeDirection);
+
+        const intersections = gazeRaycaster.intersectObject(exitButton, true);
+        const isLookingAtExit = intersections.length > 0;
+
+        if (isLookingAtExit) {
+            gazeExitElapsed += Math.max(0, deltaTime);
+
+            if (gazeExitElapsed >= HUD_CONFIG.gazeExitDuration && !gazeExitTriggered) {
+                gazeExitTriggered = true;
+                gazeExitCooldown = 1.5;
+                gazeExitElapsed = 0;
+
+                console.log('[HUD] Salida VR activada mediante mirada.');
+                onExit();
+            }
+        } else {
+            gazeExitElapsed = 0;
+            gazeExitTriggered = false;
+        }
+    }
+
+
+    // =================================
     // ACTUALIZAR HUD
     // =================================
 
@@ -776,9 +762,9 @@ export function createHUD(camera, {
         }
 
 
-        updateHandButtons(xr);
-
         updateGazeExit(deltaTime);
+
+        updateHandButtons(xr);
 
     }
 
@@ -790,6 +776,11 @@ export function createHUD(camera, {
     function setVisible(visible) {
 
         group.visible = Boolean(visible);
+
+        if (!visible) {
+            gazeExitElapsed = 0;
+            gazeExitTriggered = false;
+        }
 
     }
 
@@ -866,8 +857,6 @@ export function createHUD(camera, {
         update,
 
         updateStats,
-
-        handleControllerSelect,
 
         setVisible,
 

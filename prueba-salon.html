@@ -1,0 +1,573 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Prueba de escenario SketchUp</title>
+
+    <!-- ESTILOS -->
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #dce2ea;
+            font-family: Arial, sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #estado {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 18px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px #0002;
+            z-index: 10;
+            max-width: 300px;
+        }
+
+        #estado strong {
+            color: #263238;
+            font-size: 16px;
+        }
+
+        #mensaje {
+            color: #546e7a;
+            font-size: 14px;
+        }
+
+        button {
+            padding: 10px 14px;
+            margin-top: 5px;
+            border: none;
+            border-radius: 6px;
+            background: #455a64;
+            color: white;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #263238;
+        }
+
+    </style>
+
+
+    <!-- THREE.JS -->
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+    }
+    </script>
+
+</head>
+
+<body>
+
+    <!-- PANEL DE CONTROL -->
+
+    <div id="estado">
+
+        <strong>Prueba de escenario 3D</strong>
+
+        <p id="mensaje">Cargando salón...</p>
+
+        <button id="interior">
+            Vista interior
+        </button>
+
+        <button id="exterior">
+            Vista exterior
+        </button>
+
+    </div>
+
+
+    <script type="module">
+
+        import * as THREE from 'three';
+
+        import { OrbitControls } from
+            'three/addons/controls/OrbitControls.js';
+
+        import { GLTFLoader } from
+            'three/addons/loaders/GLTFLoader.js';
+
+
+        /* ==========================================
+           1. ESCENA
+        ========================================== */
+
+        const scene = new THREE.Scene();
+
+        scene.background = new THREE.Color(0xdce2ea);
+
+
+        /* ==========================================
+           2. CÁMARA
+        ========================================== */
+
+        const camera = new THREE.PerspectiveCamera(
+            65,
+            window.innerWidth / window.innerHeight,
+            0.05,
+            100
+        );
+
+        camera.position.set(10, 8, 12);
+
+
+        /* ==========================================
+           3. RENDERIZADOR
+        ========================================== */
+
+        const renderer = new THREE.WebGLRenderer({
+
+            antialias: true,
+            alpha: false,
+            powerPreference: 'high-performance'
+
+        });
+
+        renderer.setSize(
+            window.innerWidth,
+            window.innerHeight
+        );
+
+        renderer.setPixelRatio(
+            Math.min(window.devicePixelRatio, 2)
+        );
+
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        // Control de exposición
+
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+        renderer.toneMappingExposure = 0.85;
+
+        // Activar sombras
+
+        renderer.shadowMap.enabled = true;
+
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        document.body.appendChild(renderer.domElement);
+
+
+        /* ==========================================
+           4. CONTROLES DE CÁMARA
+        ========================================== */
+
+        const controls = new OrbitControls(
+            camera,
+            renderer.domElement
+        );
+
+        controls.enableDamping = true;
+
+        controls.dampingFactor = 0.05;
+
+        controls.enableZoom = true;
+
+        controls.enablePan = true;
+
+        controls.enableRotate = true;
+
+        controls.minDistance = 0.2;
+
+        controls.maxDistance = 35;
+
+        controls.target.set(0, 1.5, 0);
+
+        controls.update();
+
+
+        /* ==========================================
+           5. ILUMINACIÓN AMBIENTAL
+        ========================================== */
+
+        const ambientLight = new THREE.AmbientLight(
+            0xffffff,
+            0.25
+        );
+
+        scene.add(ambientLight);
+
+
+        /* ==========================================
+           6. ILUMINACIÓN HEMISFÉRICA
+        ========================================== */
+
+        const hemisphereLight = new THREE.HemisphereLight(
+            0xf1f5ff,
+            0x8a8075,
+            0.65
+        );
+
+        scene.add(hemisphereLight);
+
+
+        /* ==========================================
+           7. ILUMINACIÓN DIRECCIONAL
+        ========================================== */
+
+        const directionalLight = new THREE.DirectionalLight(
+            0xfff4e5,
+            1.8
+        );
+
+        directionalLight.position.set(-4, 7, 3);
+
+        directionalLight.castShadow = true;
+
+
+        // Resolución de las sombras
+
+        directionalLight.shadow.mapSize.set(
+            2048,
+            2048
+        );
+
+
+        // Área de cobertura de las sombras
+
+        directionalLight.shadow.camera.left = -8;
+
+        directionalLight.shadow.camera.right = 8;
+
+        directionalLight.shadow.camera.top = 8;
+
+        directionalLight.shadow.camera.bottom = -8;
+
+        directionalLight.shadow.camera.near = 0.5;
+
+        directionalLight.shadow.camera.far = 30;
+
+
+        // Evitar artefactos de sombras
+
+        directionalLight.shadow.bias = -0.0002;
+
+        directionalLight.shadow.normalBias = 0.02;
+
+        scene.add(directionalLight);
+
+        scene.add(directionalLight.target);
+
+
+        /* ==========================================
+           8. VARIABLES DEL ESCENARIO
+        ========================================== */
+
+        let salon = null;
+
+        const dimensiones = new THREE.Vector3();
+
+        const mensaje = document.getElementById('mensaje');
+
+
+        /* ==========================================
+           9. CARGAR MODELO GLB
+        ========================================== */
+
+        const loader = new GLTFLoader();
+
+        loader.load(
+
+            './assets/models/Salon.glb',
+
+
+            /* MODELO CARGADO CORRECTAMENTE */
+
+            function (gltf) {
+
+                salon = gltf.scene;
+
+
+                /* ==================================
+                   CONFIGURAR MALLAS Y SOMBRAS
+                ================================== */
+
+                salon.traverse((objeto) => {
+
+                    if (!objeto.isMesh) {
+
+                        return;
+
+                    }
+
+                    objeto.receiveShadow = true;
+
+                    const materiales = Array.isArray(
+                        objeto.material
+                    )
+                        ? objeto.material
+                        : [objeto.material];
+
+
+                    // Los cristales no proyectan
+                    // sombras opacas.
+
+                    objeto.castShadow = materiales.every(
+                        material =>
+
+                            material &&
+                            !material.transparent
+
+                    );
+
+                });
+
+
+                /* ==================================
+                   CALCULAR DIMENSIONES
+                ================================== */
+
+                salon.updateMatrixWorld(true);
+
+                const box = new THREE.Box3()
+                    .setFromObject(salon);
+
+                box.getSize(dimensiones);
+
+                const center = box.getCenter(
+                    new THREE.Vector3()
+                );
+
+
+                /* ==================================
+                   CENTRAR EL ESCENARIO
+                ================================== */
+
+                salon.position.x -= center.x;
+
+                salon.position.z -= center.z;
+
+                salon.position.y -= box.min.y;
+
+                salon.updateMatrixWorld(true);
+
+                scene.add(salon);
+
+
+                /* ==================================
+                   INFORMACIÓN EN CONSOLA
+                ================================== */
+
+                console.log(
+                    'Salón cargado correctamente'
+                );
+
+                console.log(
+                    'Modelo:',
+                    salon
+                );
+
+                console.table({
+
+                    ancho: dimensiones.x.toFixed(2),
+
+                    altura: dimensiones.y.toFixed(2),
+
+                    profundidad: dimensiones.z.toFixed(2)
+
+                });
+
+
+                /* ==================================
+                   MOSTRAR CONFIRMACIÓN
+                ================================== */
+
+                mensaje.textContent =
+                    'Salón cargado correctamente';
+
+                mensaje.style.color = '#2e7d32';
+
+
+                // Iniciar con vista exterior
+
+                vistaExterior();
+
+            },
+
+
+            /* PROGRESO DE CARGA */
+
+            function (xhr) {
+
+                if (xhr.total > 0) {
+
+                    const porcentaje =
+                        (xhr.loaded / xhr.total) * 100;
+
+                    mensaje.textContent =
+                        'Cargando salón: ' +
+                        porcentaje.toFixed(0) + '%';
+
+                }
+
+            },
+
+
+            /* ERROR DE CARGA */
+
+            function (error) {
+
+                console.error(
+                    'Error al cargar el salón:',
+                    error
+                );
+
+                mensaje.textContent =
+                    'Error al cargar el escenario';
+
+                mensaje.style.color = '#c62828';
+
+            }
+
+        );
+
+
+        /* ==========================================
+           10. VISTA INTERIOR
+        ========================================== */
+
+        function vistaInterior() {
+
+            if (!salon) return;
+
+            camera.position.set(
+                0,
+                1.65,
+                dimensiones.z * 0.30
+            );
+
+            controls.target.set(
+                0,
+                1.65,
+                -dimensiones.z * 0.30
+            );
+
+            controls.update();
+
+        }
+
+
+        /* ==========================================
+           11. VISTA EXTERIOR
+        ========================================== */
+
+        function vistaExterior() {
+
+            if (!salon) return;
+
+            const distancia = Math.max(
+                dimensiones.x,
+                dimensiones.z
+            );
+
+            camera.position.set(
+
+                distancia * 1.1,
+
+                distancia * 0.95,
+
+                distancia * 1.2
+
+            );
+
+            controls.target.set(
+                0,
+                dimensiones.y / 2,
+                0
+            );
+
+            controls.update();
+
+        }
+
+
+        /* ==========================================
+           12. BOTONES DE NAVEGACIÓN
+        ========================================== */
+
+        document.getElementById('interior')
+            .addEventListener(
+                'click',
+                vistaInterior
+            );
+
+        document.getElementById('exterior')
+            .addEventListener(
+                'click',
+                vistaExterior
+            );
+
+
+        /* ==========================================
+           13. AJUSTE DE PANTALLA
+        ========================================== */
+
+        window.addEventListener('resize', () => {
+
+            camera.aspect =
+                window.innerWidth /
+                window.innerHeight;
+
+            camera.updateProjectionMatrix();
+
+            renderer.setSize(
+                window.innerWidth,
+                window.innerHeight
+            );
+
+            renderer.setPixelRatio(
+                Math.min(window.devicePixelRatio, 2)
+            );
+
+        });
+
+
+        /* ==========================================
+           14. BUCLE DE ANIMACIÓN
+        ========================================== */
+
+        function animate() {
+
+            requestAnimationFrame(animate);
+
+            controls.update();
+
+            renderer.render(scene, camera);
+
+        }
+
+        animate();
+
+    </script>
+
+</body>
+
+</html>

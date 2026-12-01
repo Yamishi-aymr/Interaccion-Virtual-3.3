@@ -132,57 +132,43 @@ function createPyramidShape(width, height, depth) {
 
 
 // =============================================
-// CREAR OCTAEDRO
+// CREAR PRISMA HEXAGONAL
 // =============================================
 
-function createOctahedronShape(radius) {
+function createHexagonalPrismShape(radius, height) {
+    const vertices = [];
+    const faces = [];
 
-    const vertices = [
+    for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI * 2 * i) / 6;
+        vertices.push(new CANNON.Vec3(
+            Math.cos(angle) * radius,
+            height / 2,
+            Math.sin(angle) * radius
+        ));
+    }
 
-        new CANNON.Vec3(0, radius, 0),
+    for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI * 2 * i) / 6;
+        vertices.push(new CANNON.Vec3(
+            Math.cos(angle) * radius,
+            -height / 2,
+            Math.sin(angle) * radius
+        ));
+    }
 
-        new CANNON.Vec3(0, -radius, 0),
+    faces.push([0, 1, 2, 3, 4, 5]);
+    faces.push([11, 10, 9, 8, 7, 6]);
 
-        new CANNON.Vec3(radius, 0, 0),
-
-        new CANNON.Vec3(-radius, 0, 0),
-
-        new CANNON.Vec3(0, 0, radius),
-
-        new CANNON.Vec3(0, 0, -radius)
-
-    ];
-
-
-    const faces = [
-
-        [0, 2, 4],
-
-        [0, 4, 3],
-
-        [0, 3, 5],
-
-        [0, 5, 2],
-
-        [1, 4, 2],
-
-        [1, 3, 4],
-
-        [1, 5, 3],
-
-        [1, 2, 5]
-
-    ];
-
+    for (let i = 0; i < 6; i++) {
+        const next = (i + 1) % 6;
+        faces.push([i, next, next + 6, i + 6]);
+    }
 
     return new CANNON.ConvexPolyhedron({
-
         vertices,
-
         faces: reverseFaces(faces)
-
     });
-
 }
 
 
@@ -242,9 +228,9 @@ export function createPhysicsShape(category, options = {}) {
             );
 
 
-        case 'octahedron':
+        case 'hexagonalPrism':
 
-            return createOctahedronShape(radius);
+            return createHexagonalPrismShape(radius, height);
 
 
         default:

@@ -10,7 +10,7 @@ const TABLE_CATEGORIES = [
     { id: 'sphere', label: 'ESFERAS', color: '#28A9FF' },
     { id: 'cube', label: 'CUBOS', color: '#FF5577' },
     { id: 'pyramid', label: 'PIRÁMIDES', color: '#FFD166' },
-    { id: 'octahedron', label: 'OCTAEDROS', color: '#A78BFA' }
+    { id: 'hexagonalPrism', label: 'PRISMAS HEXAGONALES', color: '#A78BFA' }
 ];
 
 function createCounterTexture(category) {
@@ -25,7 +25,7 @@ function createCounterTexture(category) {
     return { canvas, context, texture, category };
 }
 
-function drawCounter(counter, correct = 0, total = 8) {
+function drawCounter(counter, correct = 0, total = 5) {
     const { canvas, context, category } = counter;
     const completed = correct >= total;
 
@@ -111,10 +111,10 @@ export function createTableCounters(scene, tables) {
             ...textureData,
             sprite,
             correct: 0,
-            total: 8
+            total: 5
         };
 
-        drawCounter(counter, 0, 8);
+        drawCounter(counter, 0, 5);
         counters.push(counter);
 
         table.category = category.id;
@@ -125,7 +125,7 @@ export function createTableCounters(scene, tables) {
         counters.forEach(counter => {
             const stats = categoryStats[counter.category.id];
             const correct = stats?.correct ?? 0;
-            const total = stats?.total ?? 8;
+            const total = stats?.total ?? 5;
 
             counter.correct = correct;
             counter.total = total;

@@ -43,7 +43,7 @@ const INTERACTION_CONFIG = {
 
         pyramid: 0.85,
 
-        octahedron: 0.85
+        hexagonalPrism: 0.90
 
     }
 

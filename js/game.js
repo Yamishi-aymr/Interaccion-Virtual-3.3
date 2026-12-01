@@ -1,3 +1,5 @@
+import { SALON_BOUNDS } from './utils.js';
+
 
 /* =====================================================
    PRACTICA 3.2 - INTERACCION VIRTUAL
@@ -22,7 +24,7 @@
 
 const GAME_CONFIG = {
 
-    totalObjects: 32,
+    totalObjects: 20,
 
     stableVelocity: 0.18,
 
@@ -48,7 +50,7 @@ const GAME_CONFIG = {
 
         pyramid: 0.85,
 
-        octahedron: 0.85
+        hexagonalPrism: 0.90
 
     }
 
@@ -519,9 +521,13 @@ export function createGameSystem({
 
             position.y < GAME_CONFIG.fallLimit ||
 
-            Math.abs(position.x) > GAME_CONFIG.boundaryLimit ||
+            position.x < SALON_BOUNDS.minX ||
 
-            Math.abs(position.z) > GAME_CONFIG.boundaryLimit;
+            position.x > SALON_BOUNDS.maxX ||
+
+            position.z < SALON_BOUNDS.minZ ||
+
+            position.z > SALON_BOUNDS.maxZ;
 
 
         if (outside) {

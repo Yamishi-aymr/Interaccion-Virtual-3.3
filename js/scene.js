@@ -5,7 +5,7 @@
 
    Escenario 3D:
    - 4 mesas de trabajo
-   - 32 objetos geométricos
+   - 20 objetos geométricos
    - 4 recipientes
    - Suelo y paredes
    - Iluminación ambiental
@@ -19,7 +19,6 @@ import { cargarSalon } from './salon.js';
 import {
     randomRange,
     shuffleArray,
-    generateId,
     CATEGORIES,
     TABLE_POSITIONS,
     CONTAINER_POSITIONS
@@ -38,27 +37,27 @@ const SCENE_CONFIG = {
 
     wallThickness: 0.3,
 
-    tableWidth: 3.0,
+    tableWidth: 1.55,
 
-    tableDepth: 1.8,
+    tableDepth: 1.25,
 
-    tableHeight: 0.82,
+    tableHeight: 0.72,
 
-    tableThickness: 0.16,
+    tableThickness: 0.12,
 
-    tableLegHeight: 0.76,
+    tableLegHeight: 0.66,
 
-    objectsPerTable: 8,
+    objectsPerTable: 5,
 
-    totalObjects: 32,
+    totalObjects: 20,
 
-    containerWidth: 1.4,
+    containerWidth: 0.78,
 
-    containerDepth: 1.4,
+    containerDepth: 0.78,
 
-    containerHeight: 0.8,
+    containerHeight: 0.58,
 
-    containerWallThickness: 0.08
+    containerWallThickness: 0.06
 
 };
 
@@ -82,7 +81,7 @@ const COLORS = {
     sphere: 0x69BFE6,
     cube: 0xE99AAE,
     pyramid: 0xEBC77D,
-    octahedron: 0xB49BD9,
+    hexagonalPrism: 0xB49BD9,
 
     // Recipientes
     containerBase: 0xD5D0E5,
@@ -226,15 +225,15 @@ function createCategoryMaterials() {
         }),
 
 
-        octahedron: new THREE.MeshStandardMaterial({
+        hexagonalPrism: new THREE.MeshStandardMaterial({
 
-            color: COLORS.octahedron,
+            color: COLORS.hexagonalPrism,
 
             roughness: 0.25,
 
             metalness: 0.3,
 
-            emissive: COLORS.octahedron,
+            emissive: COLORS.hexagonalPrism,
 
             emissiveIntensity: 0.08
 
@@ -896,9 +895,9 @@ function createLabel(scene, text, color, position) {
 
     sprite.scale.set(
 
-        1.65,
+        0.95,
 
-        0.42,
+        0.24,
 
         1
 
@@ -979,25 +978,27 @@ function createContainerVisual(
     });
 
 
+    // Material opaco para que las paredes de las cajas sean visibles
+    // desde cualquier ángulo, también en Meta Quest 3.
     const wallMaterial = new THREE.MeshStandardMaterial({
 
         color,
 
         emissive: color,
 
-        emissiveIntensity: 0.12,
+        emissiveIntensity: 0.08,
 
-        transparent: true,
+        transparent: false,
 
-        opacity: 0.48,
+        opacity: 1,
 
-        metalness: 0.4,
+        metalness: 0.08,
 
-        roughness: 0.3,
+        roughness: 0.72,
 
         side: THREE.DoubleSide,
 
-        depthWrite: false
+        depthWrite: true
 
     });
 
@@ -1028,7 +1029,9 @@ function createContainerVisual(
     );
 
 
-    bottom.position.y = position.y - thickness / 2;
+    bottom.position.y = -thickness / 2;
+    bottom.castShadow = true;
+    bottom.receiveShadow = true;
 
     group.add(bottom);
 
@@ -1051,7 +1054,9 @@ function createContainerVisual(
     );
 
 
-    baseBorder.position.y = position.y - thickness / 2;
+    baseBorder.position.y = -thickness / 2;
+    baseBorder.castShadow = true;
+    baseBorder.receiveShadow = true;
 
     group.add(baseBorder);
 
@@ -1187,18 +1192,23 @@ function createContainerVisual(
         );
 
 
+        // Las paredes son hijas del grupo: sus coordenadas deben ser locales.
+        // Antes se sumaba la posición mundial aquí y también en group.position,
+        // desplazando las paredes fuera de la caja y dejando solo sombras visibles.
         wall.position.set(
 
-            position.x + definition.position.x,
+            definition.position.x,
 
-            position.y + definition.position.y,
+            definition.position.y,
 
-            position.z + definition.position.z
+            definition.position.z
 
         );
 
 
         wall.name = `Container-${category}-${definition.name}`;
+        wall.castShadow = true;
+        wall.receiveShadow = true;
 
         group.add(wall);
 
@@ -1256,7 +1266,7 @@ function createContainerVisual(
 
             position.x,
 
-            position.y + height + 0.45,
+            position.y + height + 0.34,
 
             position.z
 
@@ -1316,7 +1326,7 @@ function createObjectGeometry(category) {
 
             return new THREE.SphereGeometry(
 
-                0.28,
+                0.20,
 
                 24,
 
@@ -1329,11 +1339,11 @@ function createObjectGeometry(category) {
 
             return new THREE.BoxGeometry(
 
-                0.55,
+                0.38,
 
-                0.55,
+                0.38,
 
-                0.55
+                0.38
 
             );
 
@@ -1342,23 +1352,24 @@ function createObjectGeometry(category) {
 
             return new THREE.ConeGeometry(
 
-                0.38,
+                0.28,
 
-                0.68,
+                0.48,
 
                 4
 
             );
 
 
-        case 'octahedron':
+        case 'hexagonalPrism':
 
-            return new THREE.OctahedronGeometry(
-
+            return new THREE.CylinderGeometry(
+                0.22,
+                0.22,
                 0.38,
-
-                0
-
+                6,
+                1,
+                false
             );
 
 
@@ -1391,7 +1402,7 @@ function getObjectPhysicsOptions(category) {
 
                 shapeOptions: {
 
-                    radius: 0.28
+                    radius: 0.20
 
                 }
 
@@ -1406,11 +1417,11 @@ function getObjectPhysicsOptions(category) {
 
                 shapeOptions: {
 
-                    width: 0.55,
+                    width: 0.38,
 
-                    height: 0.55,
+                    height: 0.38,
 
-                    depth: 0.55
+                    depth: 0.38
 
                 }
 
@@ -1425,26 +1436,28 @@ function getObjectPhysicsOptions(category) {
 
                 shapeOptions: {
 
-                    width: 0.76,
+                    width: 0.56,
 
-                    height: 0.68,
+                    height: 0.48,
 
-                    depth: 0.76
+                    depth: 0.56
 
                 }
 
             };
 
 
-        case 'octahedron':
+        case 'hexagonalPrism':
 
             return {
 
-                mass: 0.85,
+                mass: 0.90,
 
                 shapeOptions: {
 
-                    radius: 0.38
+                    radius: 0.22,
+
+                    height: 0.38
 
                 }
 
@@ -1470,19 +1483,13 @@ function getObjectPhysicsOptions(category) {
 
 function getTableObjectPositions(table, count) {
 
-    // Ocho posiciones distribuidas en dos filas.
+    // Cinco posiciones compactas dentro de la superficie reducida.
     const offsets = [
-
-        [-1.10, -0.48],
-        [-0.37, -0.48],
-        [0.37, -0.48],
-        [1.10, -0.48],
-
-        [-1.10, 0.48],
-        [-0.37, 0.48],
-        [0.37, 0.48],
-        [1.10, 0.48]
-
+        [-0.38, -0.28],
+        [0, -0.28],
+        [0.38, -0.28],
+        [-0.19, 0.28],
+        [0.19, 0.28]
     ];
 
 
@@ -1498,7 +1505,7 @@ function getTableObjectPositions(table, count) {
 
             x: table.x + offset[0] + randomRange(-0.025, 0.025),
 
-            y: SCENE_CONFIG.tableHeight + 0.55,
+            y: SCENE_CONFIG.tableHeight + 0.34,
 
             z: table.z + offset[1] + randomRange(-0.025, 0.025)
 
@@ -1530,7 +1537,9 @@ function createGeometricObject(
 
     index,
 
-    tableIndex
+    tableIndex,
+
+    code
 
 ) {
 
@@ -1621,7 +1630,9 @@ function createGeometricObject(
 
     const objectData = {
 
-        id: generateId(category),
+        id: code,
+
+        code,
 
         category,
 
@@ -1676,104 +1687,59 @@ function createGeometricObject(
 
 
 // =============================================
-// GENERAR LOS 32 OBJETOS
+// GENERAR LOS 20 OBJETOS
 // =============================================
 
-function createAllObjects(
-
-    scene,
-
-    physics,
-
-    tables,
-
-    categoryMaterials
-
-) {
-
+function createAllObjects(scene, physics, tables, categoryMaterials) {
     const categories = [];
 
-
-    // Crear ocho objetos por categoría.
     Object.keys(CATEGORIES).forEach(categoryKey => {
-
         const category = CATEGORIES[categoryKey];
-
-
         for (let i = 0; i < category.count; i++) {
-
             categories.push(category.id);
-
         }
-
     });
 
-
-    // Mezclar las treinta y dos figuras.
     const shuffledCategories = shuffleArray(categories);
-
-
     const objects = [];
-
+    const categoryCounters = Object.fromEntries(
+        Object.values(CATEGORIES).map(category => [category.id, 0])
+    );
     let objectIndex = 0;
 
-
-    // Repartir ocho objetos por mesa.
     tables.forEach((table, tableIndex) => {
-
         const positions = getTableObjectPositions(
-
             table.position,
-
             SCENE_CONFIG.objectsPerTable
-
         );
 
-
         for (let i = 0; i < SCENE_CONFIG.objectsPerTable; i++) {
-
             const category = shuffledCategories[objectIndex];
-
             const position = positions[i];
+            const definition = Object.values(CATEGORIES)
+                .find(item => item.id === category);
 
+            categoryCounters[category] += 1;
+            const code = `${definition.codePrefix}-${String(categoryCounters[category]).padStart(2, '0')}`;
 
             const object = createGeometricObject(
-
                 scene,
-
                 physics,
-
                 category,
-
                 position,
-
                 categoryMaterials,
-
                 objectIndex + 1,
-
-                tableIndex
-
+                tableIndex,
+                code
             );
 
-
             objects.push(object);
-
             objectIndex++;
-
         }
-
     });
 
-
-    console.log(
-
-        `[SCENE] ${objects.length} objetos generados.`
-
-    );
-
-
+    console.log(`[SCENE] ${objects.length} objetos generados.`, categoryCounters);
     return objects;
-
 }
 
 
@@ -2003,7 +1969,7 @@ export async function createLaboratoryScene(scene, physics) {
 
         'pyramid',
 
-        'octahedron'
+        'hexagonalPrism'
 
     ];
 

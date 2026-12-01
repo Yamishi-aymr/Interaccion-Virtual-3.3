@@ -362,11 +362,11 @@ export function debugLog(module, message, data = null) {
 
 export const GAME_CONFIG = {
 
-    TOTAL_OBJECTS: 32,
+    TOTAL_OBJECTS: 20,
 
     TOTAL_CATEGORIES: 4,
 
-    OBJECTS_PER_CATEGORY: 8,
+    OBJECTS_PER_CATEGORY: 5,
 
     TOTAL_CONTAINERS: 4,
 
@@ -391,13 +391,15 @@ export const CATEGORIES = {
 
         id: 'sphere',
 
+        codePrefix: 'ESF',
+
         name: 'Esferas',
 
         color: 0x28A9FF,
 
         hexColor: '#28A9FF',
 
-        count: 8
+        count: 5
 
     },
 
@@ -406,13 +408,15 @@ export const CATEGORIES = {
 
         id: 'cube',
 
+        codePrefix: 'CUB',
+
         name: 'Cubos',
 
         color: 0xFF5577,
 
         hexColor: '#FF5577',
 
-        count: 8
+        count: 5
 
     },
 
@@ -421,28 +425,32 @@ export const CATEGORIES = {
 
         id: 'pyramid',
 
+        codePrefix: 'PIR',
+
         name: 'Pirámides',
 
         color: 0xFFD166,
 
         hexColor: '#FFD166',
 
-        count: 8
+        count: 5
 
     },
 
 
-    OCTAHEDRON: {
+    HEXAGONALPRISM: {
 
-        id: 'octahedron',
+        id: 'hexagonalPrism',
 
-        name: 'Octaedros',
+        codePrefix: 'HEX',
+
+        name: 'Prismas hexagonales',
 
         color: 0xA78BFA,
 
         hexColor: '#A78BFA',
 
-        count: 8
+        count: 5
 
     }
 
@@ -455,13 +463,11 @@ export const CATEGORIES = {
 
 export const TABLE_POSITIONS = [
 
-    new THREE.Vector3(-1.85, 0, -1.45),
-
-    new THREE.Vector3(1.85, 0, -1.45),
-
-    new THREE.Vector3(-1.85, 0, 1.45),
-
-    new THREE.Vector3(1.85, 0, 1.45)
+    // Mesas laterales con un pasillo central amplio para VR.
+    new THREE.Vector3(-1.65, 0, -0.95),
+    new THREE.Vector3(1.65, 0, -0.95),
+    new THREE.Vector3(-1.65, 0, 1.15),
+    new THREE.Vector3(1.65, 0, 1.15)
 
 ];
 
@@ -470,17 +476,36 @@ export const TABLE_POSITIONS = [
 // POSICIONES DE LOS RECIPIENTES
 // =============================================
 
+// Cuatro recipientes alineados junto al pizarrón.
 export const CONTAINER_POSITIONS = [
 
-    new THREE.Vector3(-1.85, 0, -3.25),
-
-    new THREE.Vector3(1.85, 0, -3.25),
-
-    new THREE.Vector3(-1.85, 0, 3.25),
-
-    new THREE.Vector3(1.85, 0, 3.25)
+    new THREE.Vector3(-2.40, 0, -3.35),
+    new THREE.Vector3(-0.80, 0, -3.35),
+    new THREE.Vector3(0.80, 0, -3.35),
+    new THREE.Vector3(2.40, 0, -3.35)
 
 ];
+
+
+// =============================================
+// LÍMITES DEL SALÓN
+// =============================================
+
+export const SALON_BOUNDS = {
+
+    minX: -3.35,
+
+    maxX: 3.35,
+
+    minY: 0,
+
+    maxY: 3.2,
+
+    minZ: -3.55,
+
+    maxZ: 3.55
+
+};
 
 
 console.log(

@@ -445,7 +445,7 @@ export function createHUD(camera, {
 
         errors: 0,
 
-        total: 32,
+        total: 20,
 
         accuracy: 0,
 

@@ -1445,3 +1445,46 @@ button:focus-visible {
     }
 
 }
+
+/* =====================================================
+   CONTROLES WEBXR - BOTON PARA SALIR DEL MODO VR
+===================================================== */
+
+#vr-dom-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    pointer-events: none;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right));
+}
+
+#exit-vr-button {
+    pointer-events: auto;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 12px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 14px;
+    background: rgba(73, 61, 103, 0.92);
+    color: #fff;
+    font: 700 15px/1.2 'Segoe UI', Arial, sans-serif;
+    box-shadow: 0 5px 22px rgba(20, 20, 40, 0.35);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#exit-vr-button:active {
+    transform: scale(0.96);
+    background: rgba(52, 44, 78, 0.98);
+}
+
+/* DOM Overlay solo muestra el control mientras la sesión VR está activa. */
+body.webxr-active #exit-vr-button {
+    display: inline-flex;
+}

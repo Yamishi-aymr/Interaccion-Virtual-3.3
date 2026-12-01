@@ -22,7 +22,12 @@ const HUD_CONFIG = {
 
     updateInterval: 0.15,
 
-    pinchDistance: 0.13
+    pinchDistance: 0.13,
+
+    // El botón de salida permanece cerca del usuario.
+    exitButtonDistance: 0.78,
+
+    exitGazeSeconds: 1.6
 
 };
 
@@ -339,7 +344,7 @@ export function createHUD(camera, {
     // BOTONES
     // =================================
 
-    function createButton(label, color, x, action) {
+    function createButton(label, color, x, action, options = {}) {
 
         const buttonGroup = new THREE.Group();
 
@@ -368,7 +373,10 @@ export function createHUD(camera, {
 
         const mesh = new THREE.Mesh(
 
-            new THREE.PlaneGeometry(0.38, 0.12),
+            new THREE.PlaneGeometry(
+                options.width || 0.38,
+                options.height || 0.12
+            ),
 
             material
 
@@ -385,11 +393,11 @@ export function createHUD(camera, {
 
         buttonGroup.position.set(
 
-            x,
+            options.x ?? x,
 
-            -0.49,
+            options.y ?? -0.49,
 
-            -HUD_CONFIG.panelDistance
+            options.z ?? -HUD_CONFIG.panelDistance
 
         );
 
@@ -424,13 +432,21 @@ export function createHUD(camera, {
 
     const exitButton = createButton(
 
-        'SALIR VR',
+        'SALIR DE VR',
 
         '#FF5577',
 
-        0.22,
+        0,
 
-        'exit'
+        'exit',
+
+        {
+            x: 0,
+            y: -0.34,
+            z: -HUD_CONFIG.exitButtonDistance,
+            width: 0.52,
+            height: 0.17
+        }
 
     );
 
@@ -566,42 +582,104 @@ export function createHUD(camera, {
                 }
 
 
-                button.userData.cooldown = true;
-
-
-                if (button.userData.action === 'reset') {
-
-                    if (typeof onReset === 'function') {
-
-                        onReset();
-
-                    }
-
-                }
-
-
-                if (button.userData.action === 'exit') {
-
-                    if (typeof onExit === 'function') {
-
-                        onExit();
-
-                    }
-
-                }
-
-
-                setTimeout(() => {
-
-                    button.userData.cooldown = false;
-
-                }, 700);
+                activateButton(button);
 
 
                 break;
 
             }
 
+        }
+
+    }
+
+
+    // =================================
+    // EJECUTAR ACCIÓN DE UN BOTÓN
+    // =================================
+
+    function activateButton(button) {
+
+        if (!button || button.userData.cooldown) return;
+
+        button.userData.cooldown = true;
+
+        if (button.userData.action === 'reset' && typeof onReset === 'function') {
+            onReset();
+        }
+
+        if (button.userData.action === 'exit' && typeof onExit === 'function') {
+            onExit();
+        }
+
+        setTimeout(() => {
+            button.userData.cooldown = false;
+        }, 700);
+
+    }
+
+
+    // =================================
+    // ACTIVAR SALIDA CON CONTROLADOR VR
+    // =================================
+
+    const controllerRaycaster = new THREE.Raycaster();
+    const controllerDirection = new THREE.Vector3(0, 0, -1);
+    const gazeRaycaster = new THREE.Raycaster();
+    const gazeOrigin = new THREE.Vector3();
+    const gazeDirection = new THREE.Vector3();
+    let exitGazeTime = 0;
+    let exitGazeActive = false;
+
+    function handleControllerSelect(controller) {
+
+        if (disposed || !group.visible || !controller) return false;
+
+        controller.updateMatrixWorld(true);
+        controllerRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+        controllerDirection.set(0, 0, -1).applyQuaternion(controller.quaternion).normalize();
+        controllerRaycaster.ray.direction.copy(controllerDirection);
+
+        const hits = controllerRaycaster.intersectObject(exitButton, true);
+
+        if (!hits.length) return false;
+
+        activateButton(exitButton);
+        return true;
+
+    }
+
+
+    // =================================
+    // SALIDA POR MIRADA (SIN PINZA NI MANDOS)
+    // =================================
+
+    function updateGazeExit(deltaTime) {
+
+        if (disposed || !group.visible || !camera) return;
+
+        camera.getWorldPosition(gazeOrigin);
+        camera.getWorldDirection(gazeDirection);
+        gazeRaycaster.set(gazeOrigin, gazeDirection);
+
+        const lookingAtExit = gazeRaycaster.intersectObject(exitButton, true).length > 0;
+
+        if (lookingAtExit) {
+            exitGazeTime += deltaTime;
+            if (!exitGazeActive) {
+                exitGazeActive = true;
+                exitButton.scale.setScalar(1.08);
+            }
+            if (exitGazeTime >= HUD_CONFIG.exitGazeSeconds) {
+                exitGazeTime = 0;
+                activateButton(exitButton);
+            }
+        } else {
+            exitGazeTime = 0;
+            if (exitGazeActive) {
+                exitGazeActive = false;
+                exitButton.scale.setScalar(1);
+            }
         }
 
     }
@@ -700,6 +778,8 @@ export function createHUD(camera, {
 
         updateHandButtons(xr);
 
+        updateGazeExit(deltaTime);
+
     }
 
 
@@ -786,6 +866,8 @@ export function createHUD(camera, {
         update,
 
         updateStats,
+
+        handleControllerSelect,
 
         setVisible,
 

@@ -57,14 +57,6 @@ const vrButtonContainer = document.getElementById(
     'vr-button-container'
 );
 
-const vrDomOverlay = document.getElementById(
-    'vr-dom-overlay'
-);
-
-const exitVRButton = document.getElementById(
-    'exit-vr-button'
-);
-
 
 // =============================================
 // VALIDAR CONTENEDOR
@@ -676,17 +668,9 @@ function initializeVRButton() {
 
                 'local-floor',
 
-                'bounded-floor',
+                'bounded-floor'
 
-                'dom-overlay'
-
-            ],
-
-            domOverlay: {
-
-                root: vrDomOverlay
-
-            }
+            ]
 
         }
 
@@ -697,14 +681,6 @@ function initializeVRButton() {
 
 
     vrButtonContainer.appendChild(button);
-
-
-    // La salida se ofrece dentro del visor mediante WebXR DOM Overlay.
-    if (exitVRButton) {
-
-        exitVRButton.addEventListener('click', exitVR);
-
-    }
 
 
     setStatus(
@@ -718,6 +694,21 @@ function initializeVRButton() {
     // SESIÓN INICIADA
     // =================================
 
+    // Controladores: permiten apuntar y pulsar el botón de salida
+    // cuando se utilizan mandos en lugar de seguimiento de manos.
+    const vrControllers = [
+        renderer.xr.getController(0),
+        renderer.xr.getController(1)
+    ];
+
+    vrControllers.forEach(controller => {
+        scene.add(controller);
+        controller.addEventListener('select', () => {
+            hud?.handleControllerSelect(controller);
+        });
+    });
+
+
     renderer.xr.addEventListener(
 
         'sessionstart',
@@ -729,9 +720,6 @@ function initializeVRButton() {
                 '[MAIN] Sesión inmersiva iniciada.'
 
             );
-
-
-            document.body.classList.add('webxr-active');
 
 
             audio.initialize();
@@ -779,9 +767,6 @@ function initializeVRButton() {
                 '[MAIN] Sesión inmersiva finalizada.'
 
             );
-
-
-            document.body.classList.remove('webxr-active');
 
 
             interaction.releaseAll();

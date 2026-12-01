@@ -293,7 +293,20 @@ export function createXRSystem(renderer, scene) {
                 state.indexPosition
 
             );
+if (!state.lastDebugLog ||
+    performance.now() - state.lastDebugLog > 1000) {
 
+    console.log(
+        '[XR DEBUG]',
+        state.handedness,
+        'Distancia:',
+        state.pinchDistance.toFixed(4),
+        'Pinching:',
+        state.pinching
+    );
+
+    state.lastDebugLog = performance.now();
+}
 
         // Centro de la pinza.
         state.centerPosition.addVectors(

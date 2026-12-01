@@ -29,8 +29,7 @@ import { createAudioSystem } from './audio.js';
 
 import { createEffectsSystem } from './effects.js';
 
-
-import { SALON_BOUNDS } from './utils.js';
+import { createTableCounters } from './tableCounters.js';
 
 
 // =============================================
@@ -55,6 +54,10 @@ const errorMessage = document.getElementById(
 
 const vrButtonContainer = document.getElementById(
     'vr-button-container'
+);
+
+const vrExitButton = document.getElementById(
+    'vr-exit-button'
 );
 
 
@@ -116,14 +119,13 @@ const APP_CONFIG = {
 
     background: 0x080D1B,
 
-    // Inicio centrado en el pasillo libre entre las mesas.
     cameraPosition: {
 
         x: 0,
 
-        y: 1.65,
+        y: 1.7,
 
-        z: 1.55
+        z: 2.8
 
     },
 
@@ -131,9 +133,9 @@ const APP_CONFIG = {
 
         x: 0,
 
-        y: 1.15,
+        y: 1.1,
 
-        z: -1.25
+        z: 0
 
     },
 
@@ -316,23 +318,15 @@ function initializeScene() {
     );
 
 
-    controls.enablePan = false;
+    controls.minDistance = 2;
 
-    controls.screenSpacePanning = false;
+    controls.maxDistance = 13;
 
-    controls.minDistance = 1.8;
-
-    controls.maxDistance = 4.1;
-
-    controls.minPolarAngle = 0.7;
-
-    controls.maxPolarAngle = 1.45;
+    controls.maxPolarAngle = Math.PI / 2;
 
 
     clock = new THREE.Clock();
 
-
-    clampDesktopCamera();
 
     console.log('[MAIN] Escena y renderer preparados.');
 
@@ -374,10 +368,16 @@ async function initializeLaboratory() {
     );
 
 
-    // Se retiran los letreros flotantes de las mesas.
-    // Las etiquetas se conservan únicamente sobre los recipientes.
+    tableCounters = createTableCounters(
 
-    console.log('[MAIN] Laboratorio con pasillo central y recipientes etiquetados.');
+        scene,
+
+        laboratory.tables
+
+    );
+
+
+    console.log('[MAIN] Laboratorio construido con contadores por mesa.');
 
 }
 
@@ -668,9 +668,13 @@ function initializeVRButton() {
 
                 'local-floor',
 
-                'bounded-floor'
+                'bounded-floor',
 
-            ]
+                'dom-overlay'
+
+            ],
+
+            domOverlay: document.getElementById('vr-dom-overlay')
 
         }
 
@@ -681,6 +685,17 @@ function initializeVRButton() {
 
 
     vrButtonContainer.appendChild(button);
+
+
+    // El botón HTML se muestra dentro de la experiencia
+    // cuando WebXR admite DOM Overlay.
+    if (vrExitButton) {
+
+        vrExitButton.addEventListener('click', exitVR);
+
+        vrExitButton.hidden = true;
+
+    }
 
 
     setStatus(
@@ -725,6 +740,12 @@ function initializeVRButton() {
 
             hud.setVisible(true);
 
+            if (vrExitButton) {
+
+                vrExitButton.hidden = false;
+
+            }
+
 
             setStatus(
 
@@ -762,6 +783,12 @@ function initializeVRButton() {
             controls.enabled = true;
 
             hud.setVisible(true);
+
+            if (vrExitButton) {
+
+                vrExitButton.hidden = true;
+
+            }
 
 
             setStatus(
@@ -954,47 +981,6 @@ function setupDesktopStart() {
 
 
 // =============================================
-// LIMITAR CÁMARA DE ESCRITORIO AL INTERIOR DEL SALÓN
-// =============================================
-
-function clampDesktopCamera() {
-
-    if (!camera || !controls || renderer.xr.isPresenting) {
-
-        return;
-
-    }
-
-
-    camera.position.x = THREE.MathUtils.clamp(
-        camera.position.x,
-        SALON_BOUNDS.minX + 0.25,
-        SALON_BOUNDS.maxX - 0.25
-    );
-
-    camera.position.y = THREE.MathUtils.clamp(
-        camera.position.y,
-        1.05,
-        2.45
-    );
-
-    camera.position.z = THREE.MathUtils.clamp(
-        camera.position.z,
-        SALON_BOUNDS.minZ + 0.25,
-        SALON_BOUNDS.maxZ - 0.25
-    );
-
-
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -0.9, 0.9);
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.95, 1.45);
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -0.9, 0.9);
-
-    controls.update();
-
-}
-
-
-// =============================================
 // AJUSTAR TAMAÑO
 // =============================================
 
@@ -1122,8 +1108,6 @@ function animate() {
     if (!renderer.xr.isPresenting) {
 
         controls.update();
-
-        clampDesktopCamera();
 
     }
 

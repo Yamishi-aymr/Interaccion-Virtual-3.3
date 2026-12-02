@@ -56,7 +56,7 @@ function drawPanel(context, stats, width, height) {
 
     context.clearRect(0, 0, width, height);
 
-    // Fondo claro coordinado con el aula y el HUD.
+    // Fondo claro coordinado con el aula y el HUD
     const background = context.createLinearGradient(0, 0, width, height);
     background.addColorStop(0, '#F4F8FC');
     background.addColorStop(1, '#DCEAF4');
@@ -75,7 +75,7 @@ function drawPanel(context, stats, width, height) {
     // Encabezado.
     context.fillStyle = '#14243D';
     context.font = 'bold 43px Arial';
-    context.fillText('Salon Interactivo ·  3.3', 48, 72);
+    context.fillText('Salon Interactivo  ·  3.3', 48, 72);
 
     context.fillStyle = '#52677F';
     context.font = 'bold 25px Arial';
@@ -345,18 +345,76 @@ export function createHUD(camera, {
 
     const buttons = [startButton, resetButton, exitButton];
 
+    let exitRequestInProgress = false;
+
+    function resetSessionState() {
+        if (disposed) return;
+
+        exitTriggered = false;
+        exitRequestInProgress = false;
+        gazeElapsed = 0;
+
+        buttons.forEach(button => {
+            button.userData.cooldown = false;
+            button.material.color.setHex(0xffffff);
+        });
+
+        console.log('[HUD] Estado de controles restablecido para una nueva sesión.');
+    }
+
+    function requestExit() {
+        if (disposed || exitRequestInProgress) return false;
+
+        exitRequestInProgress = true;
+        exitTriggered = true;
+        exitButton.userData.cooldown = true;
+        exitButton.material.color.setHex(0xbde9ff);
+
+        console.log('[HUD] Solicitando salida de VR...');
+
+        try {
+            const result = typeof onExit === 'function' ? onExit() : null;
+
+            // main.js usa exitVR() async; esperar a que session.end() termine.
+            if (result && typeof result.then === 'function') {
+                result.then(
+                    () => resetSessionState(),
+                    error => {
+                        console.error('[HUD] No se pudo completar la salida VR:', error);
+                        resetSessionState();
+                    }
+                );
+            } else {
+                // Respaldo para callbacks síncronos.
+                setTimeout(resetSessionState, 800);
+            }
+        } catch (error) {
+            console.error('[HUD] Error al solicitar salida VR:', error);
+            resetSessionState();
+        }
+
+        return true;
+    }
+
     function activateButton(button) {
         if (!button || button.userData.cooldown || disposed) return false;
+
+        const action = button.userData.action;
+
+        if (action === 'exit') {
+            button.userData.cooldown = true;
+            button.material.color.setHex(0xbde9ff);
+            console.log(`[HUD] Botón activado: ${button.userData.label}`);
+            return requestExit();
+        }
 
         button.userData.cooldown = true;
         button.material.color.setHex(0xbde9ff);
 
-        const action = button.userData.action;
         console.log(`[HUD] Botón activado: ${button.userData.label}`);
 
         if (action === 'start' && typeof onStart === 'function') onStart();
         if (action === 'reset' && typeof onReset === 'function') onReset();
-        if (action === 'exit' && typeof onExit === 'function') onExit();
 
         setTimeout(() => {
             if (!disposed) {
@@ -507,13 +565,8 @@ export function createHUD(camera, {
         gazeElapsed += Math.max(0, deltaTime);
 
         if (gazeElapsed >= HUD_CONFIG.exitDwellSeconds) {
-            exitTriggered = true;
-            exitButton.userData.cooldown = true;
             console.log('[HUD] Salida VR activada mediante la mirada.');
-
-            if (typeof onExit === 'function') {
-                onExit();
-            }
+            requestExit();
         }
 
     }
@@ -560,6 +613,10 @@ export function createHUD(camera, {
         const show = Boolean(visible);
         group.visible = show;
         buttonGroup.visible = show;
+
+        // main.js vuelve a mostrar el HUD al entrar y al salir de VR.
+        // En ambos puntos limpiamos estados de salida/cooldown anteriores.
+        if (show) resetSessionState();
 
     }
 
@@ -647,6 +704,8 @@ export function createHUD(camera, {
         updateStats,
 
         setVisible,
+
+        resetSessionState,
 
         dispose
 

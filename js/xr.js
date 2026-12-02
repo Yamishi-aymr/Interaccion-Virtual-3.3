@@ -112,6 +112,8 @@ export function createXRSystem(renderer, scene) {
             centerPosition: new THREE.Vector3(),
             pinchSignal: false,
             selectSignal: false,
+            // Evita reutilizar una pinza que quedó activa al cerrar/reabrir VR.
+            awaitPinchRelease: true,
             listeners: {}
         };
     }
@@ -190,6 +192,24 @@ export function createXRSystem(renderer, scene) {
 
         const distance = state.pinchDistance;
         const inputPinching = state.hand.inputState?.pinching === true;
+
+        // Al entrar o reentrar en VR, exigir que la mano se abra una vez.
+        // Así una pinza sostenida durante la salida no se interpreta como
+        // un nuevo pinchstart (por ejemplo, sobre el botón SALIR VR).
+        if (state.awaitPinchRelease) {
+            const handIsOpen =
+                distance >= XR_CONFIG.pinchReleaseDistance &&
+                !state.pinchSignal &&
+                !state.selectSignal &&
+                !inputPinching;
+
+            if (handIsOpen) {
+                state.awaitPinchRelease = false;
+                console.log(`[XR] Mano ${state.handedness} lista para nuevas interacciones.`);
+            }
+
+            return null;
+        }
         const pinchDetected =
             distance <= XR_CONFIG.pinchStartDistance ||
             state.pinchSignal ||
@@ -256,6 +276,7 @@ export function createXRSystem(renderer, scene) {
         state.pinchDistance = Infinity;
         state.pinchSignal = false;
         state.selectSignal = false;
+        state.awaitPinchRelease = true;
         state.hand.visible = false;
         state.controller.visible = false;
         state.laser.visible = false;
@@ -297,7 +318,22 @@ export function createXRSystem(renderer, scene) {
 
     function handleSessionStart() {
         sessionActive = true;
-        console.log('[XR] Sesión VR iniciada.');
+
+        hands.forEach(state => {
+            state.tracked = false;
+            state.pinching = false;
+            state.pinchDistance = Infinity;
+            state.pinchSignal = false;
+            state.selectSignal = false;
+            state.inputSource = null;
+            state.awaitPinchRelease = true;
+            state.hand.visible = false;
+            state.controller.visible = false;
+            state.laser.visible = false;
+            state.cursor.visible = false;
+        });
+
+        console.log('[XR] Sesión VR iniciada. Esperando liberación inicial de manos.');
     }
 
     function handleSessionEnd() {

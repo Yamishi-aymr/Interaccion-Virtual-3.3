@@ -22,7 +22,9 @@ const HUD_CONFIG = {
 
     updateInterval: 0.15,
 
-    pinchDistance: 0.13
+    pinchDistance: 0.13,
+
+    exitDwellSeconds: 1.5
 
 };
 
@@ -368,7 +370,7 @@ export function createHUD(camera, {
 
         const mesh = new THREE.Mesh(
 
-            new THREE.PlaneGeometry(0.38, 0.12),
+            new THREE.PlaneGeometry(action === 'exit' ? 0.62 : 0.38, action === 'exit' ? 0.19 : 0.12),
 
             material
 
@@ -435,34 +437,6 @@ export function createHUD(camera, {
     );
 
 
-    // Boton grande y permanente frente a la camara.
-    // Se coloca debajo del centro de vision para que no
-    // tape el laboratorio y pueda localizarse facilmente.
-    const exitAlwaysTexture = createButtonTexture('SALIR DE VR', '#FF334F');
-    const exitAlwaysMaterial = new THREE.MeshBasicMaterial({
-        map: exitAlwaysTexture,
-        side: THREE.DoubleSide,
-        depthTest: false,
-        depthWrite: false,
-        toneMapped: false
-    });
-    const exitAlwaysMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.62, 0.19),
-        exitAlwaysMaterial
-    );
-    exitAlwaysMesh.name = 'VR-EXIT-ALWAYS-VISIBLE';
-    exitAlwaysMesh.position.set(0, -0.42, -0.82);
-    exitAlwaysMesh.renderOrder = 2000;
-    group.add(exitAlwaysMesh);
-
-    const gazeRaycaster = new THREE.Raycaster();
-    const gazeOrigin = new THREE.Vector3();
-    const gazeDirection = new THREE.Vector3();
-    let gazeElapsed = 0;
-    let exitTriggered = false;
-    const GAZE_EXIT_SECONDS = 1.5;
-
-
     // =================================
     // ESTADO
     // =================================
@@ -502,6 +476,11 @@ export function createHUD(camera, {
 
 
     let disposed = false;
+    let gazeElapsed = 0;
+    let exitTriggered = false;
+    const gazeRaycaster = new THREE.Raycaster();
+    const gazeOrigin = new THREE.Vector3();
+    const gazeDirection = new THREE.Vector3();
 
 
     // =================================
@@ -700,30 +679,40 @@ export function createHUD(camera, {
     // =================================
 
     // =============================================
-    // SALIDA POR MIRADA (NO DEPENDE DE LAS MANOS)
+    // ACTIVAR SALIDA MEDIANTE LA MIRADA
     // =============================================
 
-    function updateGazeExit(deltaTime) {
+    function updateGazeExit(deltaTime = 1 / 60) {
 
-        if (disposed || exitTriggered || !group.visible) return;
+        if (disposed || !group.visible || exitTriggered) {
+            gazeElapsed = 0;
+            return;
+        }
 
-        camera.updateMatrixWorld(true);
-        exitAlwaysMesh.updateMatrixWorld(true);
+        // El rayo parte del centro de la cámara y sigue su dirección.
+        // El usuario debe mirar directamente el botón SALIR VR.
         camera.getWorldPosition(gazeOrigin);
         camera.getWorldDirection(gazeDirection);
         gazeRaycaster.set(gazeOrigin, gazeDirection);
 
-        const hits = gazeRaycaster.intersectObject(exitAlwaysMesh, false);
+        const intersections = gazeRaycaster.intersectObject(exitButton, true);
+        const isLookingAtExit = intersections.length > 0;
 
-        if (hits.length > 0) {
-            gazeElapsed += deltaTime;
-            if (gazeElapsed >= GAZE_EXIT_SECONDS) {
-                exitTriggered = true;
-                console.log('[HUD] Salida VR activada por mirada.');
-                if (typeof onExit === 'function') onExit();
-            }
-        } else {
+        if (!isLookingAtExit) {
             gazeElapsed = 0;
+            return;
+        }
+
+        gazeElapsed += Math.max(0, deltaTime);
+
+        if (gazeElapsed >= HUD_CONFIG.exitDwellSeconds) {
+            exitTriggered = true;
+            exitButton.userData.cooldown = true;
+            console.log('[HUD] Salida VR activada mediante la mirada.');
+
+            if (typeof onExit === 'function') {
+                onExit();
+            }
         }
 
     }
@@ -757,7 +746,7 @@ export function createHUD(camera, {
 
 
         updateHandButtons(xr);
-        updateGazeExit(deltaTime);
+        updateGazeExit(deltaTime, xr);
 
     }
 
@@ -769,10 +758,6 @@ export function createHUD(camera, {
     function setVisible(visible) {
 
         group.visible = Boolean(visible);
-        if (visible) {
-            gazeElapsed = 0;
-            exitTriggered = false;
-        }
 
     }
 

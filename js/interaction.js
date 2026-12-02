@@ -239,90 +239,65 @@ export function createInteractionSystem({
      */
     function raycastHandObjects(handState) {
 
-        if (!handState || !handState.tracked) {
-
+        if (!handState || !handState.tracked || !handState.controller) {
             return null;
-
         }
 
+        const controller = handState.controller;
+        controller.updateMatrixWorld(true);
 
-        const origin = handState.wristPosition;
+        const origin = new THREE.Vector3();
+        const rayDirection = new THREE.Vector3();
+        controller.getWorldPosition(origin);
+        // En WebXR los target-ray spaces apuntan hacia -Z local.
+        rayDirection.set(0, 0, -1).transformDirection(controller.matrixWorld);
 
-        const target = handState.indexPosition;
+        if (rayDirection.lengthSq() < 0.0001) return null;
 
-
-        direction.subVectors(
-
-            target,
-
-            origin
-
-        );
-
-
-        if (direction.lengthSq() < 0.0001) {
-
-            return null;
-
-        }
-
-
-        direction.normalize();
-
-
-        raycaster.set(
-
-            origin,
-
-            direction
-
-        );
-
-
-        raycaster.far = 1.2;
-
+        rayDirection.normalize();
+        raycaster.set(origin, rayDirection);
+        raycaster.near = 0.03;
+        raycaster.far = 3.6;
 
         const meshes = objects
-
             .filter(isGrabbable)
-
             .map(object => object.mesh);
 
+        const intersections = raycaster.intersectObjects(meshes, true);
+        const hit = intersections.find(intersection => {
+            let node = intersection.object;
+            while (node) {
+                const owner = objects.find(object => object.mesh === node);
+                if (owner) return isGrabbable(owner);
+                node = node.parent;
+            }
+            return false;
+        });
 
-        const intersections = raycaster.intersectObjects(
-
-            meshes,
-
-            true
-
-        );
-
-
-        if (intersections.length === 0) {
-
-            return null;
-
+        // El láser y cursor siguen el rayo de cada controlador.
+        if (handState.laser) {
+            handState.laser.visible = true;
+            handState.laser.scale.z = hit ? hit.distance : raycaster.far;
+        }
+        if (handState.cursor) {
+            handState.cursor.visible = Boolean(hit);
+            if (hit) {
+                handState.cursor.position.set(0, 0, -hit.distance);
+            } else {
+                handState.cursor.position.set(0, 0, -raycaster.far);
+            }
         }
 
+        if (!hit) return null;
 
-        const hit = intersections[0];
-
-
-        // Encontrar el objeto propietario de la malla.
-        let current = hit.object;
-
-
-        while (current && !current.userData.objectData) {
-
-            current = current.parent;
-
+        let node = hit.object;
+        while (node) {
+            const owner = objects.find(object => object.mesh === node);
+            if (owner && isGrabbable(owner)) return owner;
+            node = node.parent;
         }
-
-
-        return current?.userData.objectData || null;
-
+        return null;
     }
-
 
     // =================================
     // SELECCIONAR FIGURA
@@ -330,97 +305,32 @@ export function createInteractionSystem({
 
     function selectObject(handState) {
 
-        if (!handState || !handState.tracked) {
-
-            return null;
-
-        }
-
+        if (!handState || !handState.tracked) return null;
 
         const handId = handState.handedness;
-
-
-        // Evitar que una mano tenga varios objetos.
         if (grabbedObjects.has(handId)) {
-
             return grabbedObjects.get(handId).object;
-
         }
 
-
-        // Buscar primero mediante proximidad.
-        const nearest = findNearestObject(
-
-            handState.centerPosition,
-
-            handState
-
-        );
-
-
-        // Si no hay figura cercana, probar raycasting.
-        let object = nearest.object;
-
-
-        if (!object) {
-
-            object = raycastHandObjects(handState);
-
+        // Primero se utiliza el rayo del controlador/mano, como en el proyecto
+        // de referencia. Si no hay intersección, se conserva el agarre por proximidad.
+        const rayObject = raycastHandObjects(handState);
+        if (rayObject && isGrabbable(rayObject)) {
+            selectedObjects.set(handId, rayObject);
+            rayObject.mesh.userData.selected = true;
+            console.log(`[INTERACTION] Seleccionado por rayo: ${rayObject.categoryName}`);
+            return rayObject;
         }
 
+        const nearest = findNearestObject(handState.centerPosition, handState);
+        const object = nearest.object;
+        if (!object || !isGrabbable(object)) return null;
 
-        if (!object || !isGrabbable(object)) {
-
-            return null;
-
-        }
-
-
-        const distance = getDistanceToObject(
-
-            handState.centerPosition,
-
-            object
-
-        );
-
-
-        // El raycasting no debe permitir seleccionar
-        // figuras que estén demasiado lejos.
-        if (
-
-            distance > INTERACTION_CONFIG.selectionDistance
-
-        ) {
-
-            return null;
-
-        }
-
-
-        selectedObjects.set(
-
-            handId,
-
-            object
-
-        );
-
-
+        selectedObjects.set(handId, object);
         object.mesh.userData.selected = true;
-
-
-        console.log(
-
-            `[INTERACTION] Seleccionado: ${object.categoryName}`
-
-        );
-
-
+        console.log(`[INTERACTION] Seleccionado por proximidad: ${object.categoryName}`);
         return object;
-
     }
-
 
     // =================================
     // INICIAR AGARRE
@@ -730,9 +640,7 @@ export function createInteractionSystem({
         events.forEach(event => {
 
             const handState = handStates.find(
-
-                hand => hand.handedness === event.hand
-
+                hand => hand.handedness === event.hand || hand.index === event.handIndex
             ) || xr.getHand(event.hand);
 
 
@@ -787,6 +695,13 @@ export function createInteractionSystem({
 
         );
 
+
+        // Actualizar rayo, láser y cursor continuamente, incluso antes del agarre.
+        handStates.forEach(handState => {
+            if (handState.tracked && !grabbedObjects.has(handState.handedness)) {
+                raycastHandObjects(handState);
+            }
+        });
 
         // Mover objetos que continúan sujetados.
         handStates.forEach(handState => {

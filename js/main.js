@@ -1,6 +1,5 @@
-
 /* =====================================================
-   PRACTICA 3.2 - INTERACCION VIRTUAL
+   PRACTICA 3.3 - INTERACCION VIRTUAL
    MODULO PRINCIPAL: MAIN.JS
 
    Integración general:
@@ -17,20 +16,26 @@ import { createPhysicsWorld } from './physics.js';
 
 import { createLaboratoryScene } from './scene.js';
 
-import { createXRSystem } from './xr.js';
+import { createXRSystem } from './xr.js?v=20261202-1';
 
-import { createInteractionSystem } from './interaction.js';
+import { createInteractionSystem } from './interaction.js?v=20261202-1';
 
 import { createGameSystem } from './game.js';
 
-import { createHUD } from './hud.js';
+import { createHUD } from './hud.js?v=20261201-2';
 
 import { createAudioSystem } from './audio.js';
 
 import { createEffectsSystem } from './effects.js';
 
-
 import { SALON_BOUNDS } from './utils.js';
+import {
+    startRemoteAttempt,
+    registerRemoteClassification,
+    finishRemoteAttempt,
+    cancelRemoteAttempt,
+    isApiConfigured
+} from './api.js?v=20261201-2';
 
 
 // =============================================
@@ -106,6 +111,10 @@ let tableCounters;
 let initialized = false;
 
 let disposed = false;
+
+let xrCanvasOriginalParent = null;
+let xrCanvasOriginalNextSibling = null;
+let xrCanvasOriginalStyle = null;
 
 
 // =============================================
@@ -270,7 +279,7 @@ function initializeScene() {
 
     renderer.shadowMap.type =
 
-        THREE.PCFSoftShadowMap;
+        THREE.PCFShadowMap;
 
 
     // Habilitar WebXR.
@@ -288,6 +297,10 @@ function initializeScene() {
     );
 
 
+    renderer.domElement.id = 'vr-renderer-canvas';
+    xrCanvasOriginalParent = container;
+    xrCanvasOriginalNextSibling = null;
+    xrCanvasOriginalStyle = renderer.domElement.getAttribute('style') || '';
     container.appendChild(renderer.domElement);
 
 
@@ -329,7 +342,7 @@ function initializeScene() {
     controls.maxPolarAngle = 1.45;
 
 
-    clock = new THREE.Clock();
+    clock = new THREE.Timer();
 
 
     clampDesktopCamera();
@@ -489,6 +502,13 @@ function initializeInteraction() {
 
 function initializeGame() {
 
+    const containerIds = {
+        sphere: 1,
+        cube: 2,
+        pyramid: 3,
+        hexagonalPrism: 4
+    };
+
     game = createGameSystem({
 
         objects: laboratory.objects,
@@ -510,6 +530,42 @@ function initializeGame() {
 
             } = event;
 
+            // Sincronización remota opcional. La URL de api.js permanece
+            // vacía hasta que FastAPI/Vercel esté desplegado.
+            if (eventType === 'start' && isApiConfigured()) {
+                startRemoteAttempt().catch(error =>
+                    console.error('[API] No se pudo iniciar el intento remoto:', error)
+                );
+            }
+
+            if ((eventType === 'correct' || eventType === 'error') && data?.object && data?.container) {
+                const object = data.object;
+                const category = object.category;
+                const codigo = object.code || object.id;
+                const idContenedor = containerIds[data.container.category];
+
+                if (codigo && idContenedor) {
+                    registerRemoteClassification({
+                        codigo,
+                        idContenedor,
+                        claveEvento: crypto.randomUUID()
+                    }).catch(error =>
+                        console.error('[API] Clasificación pendiente/no confirmada:', error)
+                    );
+                }
+            }
+
+            if (eventType === 'complete' && isApiConfigured()) {
+                finishRemoteAttempt().catch(error =>
+                    console.error('[API] No se pudo finalizar el intento remoto:', error)
+                );
+            }
+
+            if (eventType === 'reset' && isApiConfigured()) {
+                cancelRemoteAttempt().catch(error =>
+                    console.warn('[API] No se pudo cancelar el intento remoto:', error)
+                );
+            }
 
             // Actualizar HUD.
             if (hud) {
@@ -633,6 +689,76 @@ function initializeGame() {
 
 
 // =============================================
+// CANVAS A PANTALLA COMPLETA DURANTE WEBXR
+// =============================================
+
+function placeCanvasForXR() {
+    if (!renderer?.domElement) return;
+
+    const canvas = renderer.domElement;
+
+    // Sacar el canvas de contenedores Bootstrap/overflow que puedan limitarlo.
+    if (canvas.parentElement !== document.body) {
+        xrCanvasOriginalParent = canvas.parentElement || container;
+        xrCanvasOriginalNextSibling = canvas.nextSibling;
+        xrCanvasOriginalStyle = canvas.getAttribute('style') || '';
+        document.body.appendChild(canvas);
+    }
+
+    canvas.id = 'vr-renderer-canvas';
+    canvas.style.setProperty('position', 'fixed', 'important');
+    canvas.style.setProperty('left', '0', 'important');
+    canvas.style.setProperty('top', '0', 'important');
+    canvas.style.setProperty('right', '0', 'important');
+    canvas.style.setProperty('bottom', '0', 'important');
+    canvas.style.setProperty('width', '100vw', 'important');
+    canvas.style.setProperty('height', '100vh', 'important');
+    canvas.style.setProperty('height', '100dvh', 'important');
+    canvas.style.setProperty('max-width', 'none', 'important');
+    canvas.style.setProperty('max-height', 'none', 'important');
+    canvas.style.setProperty('margin', '0', 'important');
+    // Mantener el canvas debajo de las capas de controles del emulador.
+    canvas.style.setProperty('z-index', '0', 'important');
+    canvas.style.setProperty('display', 'block', 'important');
+    canvas.style.setProperty('pointer-events', 'auto', 'important');
+
+    document.documentElement.classList.add('xr-active');
+    document.body.classList.add('xr-active');
+
+    console.log('[MAIN] Canvas XR colocado a pantalla completa:', {
+        viewport: `${window.innerWidth}x${window.innerHeight}`,
+        canvas: `${canvas.clientWidth}x${canvas.clientHeight}`,
+        parent: canvas.parentElement?.tagName
+    });
+}
+
+function restoreCanvasAfterXR() {
+    const canvas = renderer?.domElement;
+    if (!canvas) return;
+
+    document.documentElement.classList.remove('xr-active');
+    document.body.classList.remove('xr-active');
+
+    const parent = xrCanvasOriginalParent || container;
+    if (parent && canvas.parentElement !== parent) {
+        if (xrCanvasOriginalNextSibling && xrCanvasOriginalNextSibling.parentElement === parent) {
+            parent.insertBefore(canvas, xrCanvasOriginalNextSibling);
+        } else {
+            parent.appendChild(canvas);
+        }
+    }
+
+    if (xrCanvasOriginalStyle) {
+        canvas.setAttribute('style', xrCanvasOriginalStyle);
+    } else {
+        canvas.removeAttribute('style');
+    }
+
+    console.log('[MAIN] Canvas restaurado al contenedor del laboratorio.');
+}
+
+
+// =============================================
 // CONFIGURAR BOTÓN WEBXR
 // =============================================
 
@@ -694,21 +820,6 @@ function initializeVRButton() {
     // SESIÓN INICIADA
     // =================================
 
-    // Controladores: permiten apuntar y pulsar el botón de salida
-    // cuando se utilizan mandos en lugar de seguimiento de manos.
-    const vrControllers = [
-        renderer.xr.getController(0),
-        renderer.xr.getController(1)
-    ];
-
-    vrControllers.forEach(controller => {
-        scene.add(controller);
-        controller.addEventListener('select', () => {
-            hud?.handleControllerSelect(controller);
-        });
-    });
-
-
     renderer.xr.addEventListener(
 
         'sessionstart',
@@ -721,6 +832,8 @@ function initializeVRButton() {
 
             );
 
+            // Cambiar de la página web al modo inmersivo de pantalla completa.
+            placeCanvasForXR();
 
             audio.initialize();
 
@@ -768,6 +881,8 @@ function initializeVRButton() {
 
             );
 
+            // Restaurar la navegación y el diseño normal de la página.
+            restoreCanvasAfterXR();
 
             interaction.releaseAll();
 
@@ -777,6 +892,16 @@ function initializeVRButton() {
             controls.enabled = true;
 
             hud.setVisible(true);
+
+
+            // Recuperar las dimensiones de escritorio después de salir
+            // de la sesión inmersiva. Se difiere al siguiente frame para
+            // permitir que WebXR termine de liberar la presentación.
+            requestAnimationFrame(() => {
+
+                handleResize();
+
+            });
 
 
             setStatus(
@@ -1015,7 +1140,17 @@ function clampDesktopCamera() {
 
 function handleResize() {
 
-    if (!camera || !renderer) {
+    if (!camera || !renderer || !container) {
+
+        return;
+
+    }
+
+
+    // Durante una sesión inmersiva, WebXR administra el tamaño
+    // del framebuffer y el viewport de cada ojo. No llamar a
+    // setSize() ni setPixelRatio() mientras VR está activo.
+    if (renderer.xr && renderer.xr.isPresenting) {
 
         return;
 
@@ -1025,6 +1160,14 @@ function handleResize() {
     const width = container.clientWidth;
 
     const height = container.clientHeight;
+
+
+    // Evitar dimensiones inválidas cuando el contenedor está oculto.
+    if (width <= 0 || height <= 0) {
+
+        return;
+
+    }
 
 
     camera.aspect = width / height;
@@ -1041,15 +1184,18 @@ function handleResize() {
     );
 
 
-    renderer.setPixelRatio(
+    // El pixel ratio se configura una sola vez al crear el renderer.
+    // No es necesario modificarlo en cada evento resize.
 
-        Math.min(
+    console.log(
 
-            window.devicePixelRatio,
+        '[MAIN] Dimensiones de escritorio actualizadas:',
 
-            APP_CONFIG.maxPixelRatio
+        width,
 
-        )
+        'x',
+
+        height
 
     );
 
@@ -1069,12 +1215,12 @@ function animate() {
     }
 
 
+    // THREE.Timer reemplaza a THREE.Clock en versiones recientes.
+    clock.update();
+
     const deltaTime = Math.min(
-
         clock.getDelta(),
-
         0.05
-
     );
 
 
@@ -1173,6 +1319,11 @@ function cleanup() {
 
     disposed = true;
 
+    document.documentElement.classList.remove('xr-active');
+    document.body.classList.remove('xr-active');
+
+    document.documentElement.classList.remove('xr-active');
+    document.body.classList.remove('xr-active');
 
     console.log('[MAIN] Liberando recursos...');
 
@@ -1240,7 +1391,7 @@ async function initializeApplication() {
 
         console.log(
 
-            'PRACTICA 3.2 - INTERACCION VIRTUAL'
+            'PRACTICA 3.3 - INTERACCION VIRTUAL'
 
         );
 

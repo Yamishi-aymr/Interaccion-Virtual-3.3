@@ -1,905 +1,405 @@
-
 /* =====================================================
-   PRACTICA 3.2 - INTERACCION VIRTUAL
+   PRACTICA 3.3 - INTERACCION VIRTUAL
    MODULO: XR.JS
-
-   Seguimiento de manos mediante WebXR.
-   Compatible con Meta Quest 3.
-
-   Funciones:
-   - Detección de ambas manos.
-   - Seguimiento de articulaciones.
-   - Gesto de pinza.
-   - Posición tridimensional.
-   - Detección de pérdida de seguimiento.
+   Seguimiento de manos WebXR para Meta Quest 3.
 ===================================================== */
 
 import * as THREE from 'three';
-
-import {
-    XRHandModelFactory
-} from 'three/addons/webxr/XRHandModelFactory.js';
-
-
-// =============================================
-// CONFIGURACIÓN
-// =============================================
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 
 const XR_CONFIG = {
-
-    // Distancia máxima para iniciar una pinza.
-    pinchStartDistance: 0.025,
-
-    // Distancia para liberar una pinza.
-    // Se utiliza un umbral diferente para evitar
-    // cambios repetitivos entre estados.
-    pinchReleaseDistance: 0.045,
-
-    // Tiempo máximo sin seguimiento.
-    trackingTimeout: 0.5,
-
-    // Modelo visual de las manos.
-    handModelType: 'spheres'
-
+    pinchStartDistance: 0.035,
+    pinchReleaseDistance: 0.055,
+    handModelType: 'spheres',
+    laserLength: 2.2,
+    laserRadius: 0.014,
+    debugInterval: 1000
 };
-
-
-// =============================================
-// NOMBRES DE ARTICULACIONES
-// =============================================
 
 const JOINTS = {
-
     THUMB_TIP: 'thumb-tip',
-
     INDEX_TIP: 'index-finger-tip',
-
-    WRIST: 'wrist',
-
-    THUMB_METACARPAL: 'thumb-metacarpal',
-
-    INDEX_PROXIMAL: 'index-finger-phalanx-proximal'
-
+    WRIST: 'wrist'
 };
 
-
-// =============================================
-// CREAR SISTEMA DE SEGUIMIENTO
-// =============================================
-
 export function createXRSystem(renderer, scene) {
+    console.log('[XR] Inicializando sistema XR...');
 
-    console.log('[XR] Inicializando seguimiento de manos...');
-
-
-    // =================================
-    // VALIDAR DEPENDENCIAS
-    // =================================
-
-    if (!renderer || !renderer.xr) {
-
-        throw new Error(
-            '[XR] Se necesita un WebGLRenderer con XR habilitado.'
-        );
-
+    if (!renderer?.xr) {
+        throw new Error('[XR] Se necesita un WebGLRenderer con XR habilitado.');
     }
-
-
-    // =================================
-    // FABRICAR MODELOS DE MANOS
-    // =================================
+    if (!scene?.isScene) {
+        throw new Error('[XR] Se necesita una escena THREE.Scene válida.');
+    }
 
     const handFactory = new XRHandModelFactory();
-
-
-    // =================================
-    // ESTADO GENERAL
-    // =================================
-
     let sessionActive = false;
-
     let disposed = false;
 
-
-    // =================================
-    // CREAR ESTADOS INDIVIDUALES
-    // =================================
+    // No se crea THREE.Clock: no se utiliza en este módulo y evita
+    // la advertencia de API obsoleta de versiones recientes de Three.js.
 
     function createHandState(index) {
-
         const hand = renderer.xr.getHand(index);
+        const controller = renderer.xr.getController(index);
 
-        const model = handFactory.createHandModel(
+        if (!hand || !controller) {
+            throw new Error(`[XR] No se pudo crear la mano/controlador ${index}.`);
+        }
 
-            hand,
-
-            XR_CONFIG.handModelType
-
-        );
-
+        const model = handFactory.createHandModel(hand, XR_CONFIG.handModelType);
+        if (!model) {
+            throw new Error(`[XR] No se pudo crear el modelo de mano ${index}.`);
+        }
 
         hand.add(model);
-
         hand.visible = false;
-
         hand.name = `XR-Hand-${index}`;
+        controller.name = `XR-Controller-${index}`;
 
+        const rayGeometry = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(0, 0, -1)
+        ]);
 
-        const state = {
+        const rayMaterial = new THREE.LineBasicMaterial({
+            color: index === 0 ? 0x28D9FF : 0xA78BFA,
+            transparent: true,
+            opacity: 0.85,
+            depthTest: true
+        });
 
+        const laser = new THREE.Line(rayGeometry, rayMaterial);
+        laser.scale.z = XR_CONFIG.laserLength;
+        laser.visible = false;
+        controller.add(laser);
+
+        const cursorGeometry = new THREE.SphereGeometry(
+            XR_CONFIG.laserRadius, 14, 10
+        );
+
+        const cursorMaterial = new THREE.MeshBasicMaterial({
+            color: index === 0 ? 0x28D9FF : 0xA78BFA,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.95
+        });
+
+        const cursor = new THREE.Mesh(cursorGeometry, cursorMaterial);
+        cursor.position.set(0, 0, -XR_CONFIG.laserLength);
+        cursor.visible = false;
+        controller.add(cursor);
+
+        return {
             index,
-
             hand,
-
+            controller,
             model,
-
-            handedness: null,
-
+            laser,
+            cursor,
+            inputSource: null,
+            handedness: index === 0 ? 'left' : 'right',
             connected: false,
-
             tracked: false,
-
             pinching: false,
-
             pinchDistance: Infinity,
-
             lastTrackingTime: 0,
-
+            lastDebugLog: 0,
             pinchStartPosition: new THREE.Vector3(),
-
             thumbPosition: new THREE.Vector3(),
-
             indexPosition: new THREE.Vector3(),
-
             wristPosition: new THREE.Vector3(),
-
             centerPosition: new THREE.Vector3(),
-
-            previousPinching: false,
-
+            pinchSignal: false,
+            selectSignal: false,
             listeners: {}
-
         };
-
-
-        return state;
-
     }
 
-
-    // =================================
-    // REGISTRAR AMBAS MANOS
-    // =================================
-
-    const hands = [
-
-        createHandState(0),
-
-        createHandState(1)
-
-    ];
-
+    const hands = [createHandState(0), createHandState(1)];
 
     hands.forEach(state => {
-
         scene.add(state.hand);
-
+        scene.add(state.controller);
     });
-
-
-    // =================================
-    // OBTENER ARTICULACIÓN
-    // =================================
 
     function getJoint(hand, jointName) {
-
-        if (!hand || !hand.joints) {
-
-            return null;
-
-        }
-
-
+        if (!hand?.joints) return null;
         const joint = hand.joints[jointName];
-
-
-        if (!joint || !joint.visible) {
-
-            return null;
-
-        }
-
-
-        return joint;
-
+        return joint?.position ? joint : null;
     }
-
-
-    // =================================
-    // ACTUALIZAR POSICIONES
-    // =================================
 
     function updateJointPositions(state) {
+        const thumb = getJoint(state.hand, JOINTS.THUMB_TIP);
+        const index = getJoint(state.hand, JOINTS.INDEX_TIP);
+        const wrist = getJoint(state.hand, JOINTS.WRIST);
 
-        const thumb = getJoint(
-
-            state.hand,
-
-            JOINTS.THUMB_TIP
-
-        );
-
-
-        const index = getJoint(
-
-            state.hand,
-
-            JOINTS.INDEX_TIP
-
-        );
-
-
-        const wrist = getJoint(
-
-            state.hand,
-
-            JOINTS.WRIST
-
-        );
-
-
-        // Se necesitan ambos dedos para detectar
-        // correctamente una pinza.
         if (!thumb || !index) {
-
             state.tracked = false;
-
+            state.laser.visible = false;
+            state.cursor.visible = false;
             return false;
-
         }
 
+        thumb.getWorldPosition(state.thumbPosition);
+        index.getWorldPosition(state.indexPosition);
+        if (wrist) wrist.getWorldPosition(state.wristPosition);
 
-        // Obtener coordenadas mundiales.
-        thumb.getWorldPosition(
-
-            state.thumbPosition
-
-        );
-
-
-        index.getWorldPosition(
-
-            state.indexPosition
-
-        );
-
-
-        if (wrist) {
-
-            wrist.getWorldPosition(
-
-                state.wristPosition
-
-            );
-
-        }
-
-
-        // Distancia entre pulgar e índice.
-        state.pinchDistance =
-
-            state.thumbPosition.distanceTo(
-
-                state.indexPosition
-
-            );
-if (!state.lastDebugLog ||
-    performance.now() - state.lastDebugLog > 1000) {
-
-    console.log(
-        '[XR DEBUG]',
-        state.handedness,
-        'Distancia:',
-        state.pinchDistance.toFixed(4),
-        'Pinching:',
-        state.pinching
-    );
-
-    state.lastDebugLog = performance.now();
-}
-
-        // Centro de la pinza.
+        state.pinchDistance = state.thumbPosition.distanceTo(state.indexPosition);
         state.centerPosition.addVectors(
-
-            state.thumbPosition,
-
-            state.indexPosition
-
+            state.thumbPosition, state.indexPosition
         ).multiplyScalar(0.5);
 
-
         state.tracked = true;
-
         state.lastTrackingTime = performance.now();
+        state.hand.visible = true;
+        state.controller.visible = true;
+        state.laser.visible = true;
+        state.cursor.visible = true;
+        state.controller.updateMatrixWorld(true);
 
-
+        const now = performance.now();
+        if (!state.lastDebugLog || now - state.lastDebugLog >= XR_CONFIG.debugInterval) {
+            console.log(
+                '[XR DEBUG]', state.handedness,
+                'Distancia:', state.pinchDistance.toFixed(4),
+                'Pinching:', state.pinching
+            );
+            state.lastDebugLog = now;
+        }
         return true;
-
     }
-
-
-    // =================================
-    // DETECTAR GESTO DE PINZA
-    // =================================
 
     function updatePinch(state) {
-
         if (!state.tracked) {
-
             if (state.pinching) {
-
                 state.pinching = false;
-
                 return {
-
                     type: 'pinchend',
-
                     hand: state.handedness,
-
-                    handIndex: state.index
-
+                    controller: state.controller,
+                    handIndex: state.index,
+                    position: state.centerPosition.clone()
                 };
-
             }
-
             return null;
-
         }
-
 
         const distance = state.pinchDistance;
+        const inputPinching = state.hand.inputState?.pinching === true;
+        const pinchDetected =
+            distance <= XR_CONFIG.pinchStartDistance ||
+            state.pinchSignal ||
+            inputPinching;
+        const selectDetected = state.selectSignal;
 
-
-        // Iniciar pinza.
-        if (
-
-            !state.pinching &&
-
-            distance <= XR_CONFIG.pinchStartDistance
-
-        ) {
-
+        if (!state.pinching && (pinchDetected || selectDetected)) {
             state.pinching = true;
-
-            state.pinchStartPosition.copy(
-
-                state.centerPosition
-
-            );
-
-
+            state.pinchStartPosition.copy(state.centerPosition);
+            console.log(`[XR] Pinza iniciada: ${state.handedness}`);
             return {
-
                 type: 'pinchstart',
-
                 hand: state.handedness,
-
+                controller: state.controller,
                 handIndex: state.index,
-
                 position: state.centerPosition.clone(),
-
                 distance
-
             };
-
         }
 
+        const released =
+            distance >= XR_CONFIG.pinchReleaseDistance &&
+            !state.pinchSignal &&
+            !state.selectSignal &&
+            !inputPinching;
 
-        // Liberar pinza.
-        if (
-
-            state.pinching &&
-
-            distance >= XR_CONFIG.pinchReleaseDistance
-
-        ) {
-
+        if (state.pinching && released) {
             state.pinching = false;
-
-
+            console.log(`[XR] Pinza finalizada: ${state.handedness}`);
             return {
-
                 type: 'pinchend',
-
                 hand: state.handedness,
-
+                controller: state.controller,
                 handIndex: state.index,
-
                 position: state.centerPosition.clone(),
-
                 distance
-
             };
-
         }
-
-
         return null;
-
     }
-
-
-    // =================================
-    // CONEXIÓN DE MANOS
-    // =================================
 
     function handleConnected(state, event) {
-
-        const data = event.data || {};
-
-
+        const data = event?.data || {};
         state.connected = true;
 
-        state.handedness = data.handedness || null;
+        if (data.hand) {
+            state.inputSource = data;
+            state.handedness = data.handedness || state.handedness;
+            state.hand.visible = true;
+        }
 
-        state.tracked = false;
-
-        state.pinching = false;
-
-
-        state.hand.visible = true;
-
-
-        console.log(
-
-            `[XR] Mano conectada: ${state.handedness || state.index}`
-
-        );
-
+        state.controller.visible = true;
+        console.log(`[XR] Fuente conectada: ${state.handedness}`);
     }
-
-
-    // =================================
-    // DESCONEXIÓN DE MANOS
-    // =================================
 
     function handleDisconnected(state) {
-
         const wasPinching = state.pinching;
-
-
         state.connected = false;
-
+        state.inputSource = null;
         state.tracked = false;
-
         state.pinching = false;
-
         state.pinchDistance = Infinity;
-
-        state.handedness = null;
-
-
+        state.pinchSignal = false;
+        state.selectSignal = false;
         state.hand.visible = false;
+        state.controller.visible = false;
+        state.laser.visible = false;
+        state.cursor.visible = false;
 
-
-        if (wasPinching) {
-
-            console.log(
-
-                '[XR] Pinza cancelada por desconexión.'
-
-            );
-
-        }
-
-
-        console.log(
-
-            `[XR] Mano desconectada: ${state.index}`
-
-        );
-
+        if (wasPinching) console.log('[XR] Pinza cancelada por desconexión.');
+        console.log(`[XR] Fuente desconectada: ${state.index}`);
     }
-
-
-    // =================================
-    // REGISTRAR EVENTOS DE CADA MANO
-    // =================================
 
     hands.forEach(state => {
+        state.listeners.pinchStart = () => { state.pinchSignal = true; };
+        state.listeners.pinchEnd = () => { state.pinchSignal = false; };
+        state.listeners.selectStart = () => { state.selectSignal = true; };
+        state.listeners.selectEnd = () => { state.selectSignal = false; };
+        state.listeners.connected = event => handleConnected(state, event);
+        state.listeners.disconnected = () => handleDisconnected(state);
 
-        state.listeners.connected = event => {
+        const eventMap = [
+            ['pinchstart', state.listeners.pinchStart],
+            ['pinchend', state.listeners.pinchEnd],
+            ['selectstart', state.listeners.selectStart],
+            ['selectend', state.listeners.selectEnd],
+            ['connected', state.listeners.connected],
+            ['disconnected', state.listeners.disconnected]
+        ];
 
-            handleConnected(state, event);
-
-        };
-
-
-        state.listeners.disconnected = () => {
-
-            handleDisconnected(state);
-
-        };
-
-
-        state.hand.addEventListener(
-
-            'connected',
-
-            state.listeners.connected
-
-        );
-
-
-        state.hand.addEventListener(
-
-            'disconnected',
-
-            state.listeners.disconnected
-
-        );
-
+        for (const [name, listener] of eventMap) {
+            state.controller.addEventListener(name, listener);
+            state.hand.addEventListener(name, listener);
+        }
     });
 
-
-    // =================================
-    // INICIO DE SESIÓN VR
-    // =================================
-
     function handleSessionStart() {
-
         sessionActive = true;
-
-        console.log(
-
-            '[XR] Sesión VR iniciada.'
-
-        );
-
+        console.log('[XR] Sesión VR iniciada.');
     }
-
-
-    // =================================
-    // FINALIZAR SESIÓN VR
-    // =================================
 
     function handleSessionEnd() {
-
         sessionActive = false;
-
-
-        hands.forEach(state => {
-
-            handleDisconnected(state);
-
-        });
-
-
-        console.log(
-
-            '[XR] Sesión VR finalizada.'
-
-        );
-
+        hands.forEach(handleDisconnected);
+        console.log('[XR] Sesión VR finalizada.');
     }
 
-
-    renderer.xr.addEventListener(
-
-        'sessionstart',
-
-        handleSessionStart
-
-    );
-
-
-    renderer.xr.addEventListener(
-
-        'sessionend',
-
-        handleSessionEnd
-
-    );
-
-
-    // =================================
-    // ACTUALIZAR SISTEMA COMPLETO
-    // =================================
+    renderer.xr.addEventListener('sessionstart', handleSessionStart);
+    renderer.xr.addEventListener('sessionend', handleSessionEnd);
 
     function update() {
-
-        if (disposed || !sessionActive) {
-
-            return {
-
-                hands: [],
-
-                events: []
-
-            };
-
-        }
-
+        if (disposed || !sessionActive) return { hands: [], events: [] };
 
         const events = [];
-
         const currentHands = [];
 
-
         hands.forEach(state => {
+            if (!state.connected) return;
 
-            if (!state.connected) {
-
-                return;
-
-            }
-
-
-            // Actualizar articulaciones.
             const valid = updateJointPositions(state);
-
-
-            if (!valid) {
-
-                const event = updatePinch(state);
-
-                if (event) {
-
-                    events.push(event);
-
-                }
-
-                return;
-
-            }
-
-
-            // Actualizar gesto de pinza.
             const pinchEvent = updatePinch(state);
-
-
-            if (pinchEvent) {
-
-                events.push(pinchEvent);
-
-            }
-
+            if (pinchEvent) events.push(pinchEvent);
+            if (!valid) return;
 
             currentHands.push({
-
                 index: state.index,
-
                 handedness: state.handedness,
-
                 tracked: state.tracked,
-
                 pinching: state.pinching,
-
                 pinchDistance: state.pinchDistance,
-
                 position: state.centerPosition.clone(),
-
                 thumbPosition: state.thumbPosition.clone(),
-
                 indexPosition: state.indexPosition.clone(),
-
                 wristPosition: state.wristPosition.clone(),
-
-                hand: state.hand
-
+                hand: state.hand,
+                controller: state.controller,
+                laser: state.laser,
+                cursor: state.cursor
             });
-
         });
 
-
-        return {
-
-            hands: currentHands,
-
-            events
-
-        };
-
+        return { hands: currentHands, events };
     }
-
-
-    // =================================
-    // CONSULTAR ESTADO DE MANOS
-    // =================================
 
     function getHand(handedness) {
-
-        return hands.find(
-
-            state => state.handedness === handedness
-
-        ) || null;
-
+        return hands.find(state => state.handedness === handedness) || null;
     }
-
 
     function isPinching(handedness) {
-
         const state = getHand(handedness);
-
-        return Boolean(
-
-            state &&
-
-            state.tracked &&
-
-            state.pinching
-
-        );
-
+        return Boolean(state && state.tracked && state.pinching);
     }
-
 
     function getHandPosition(handedness) {
-
         const state = getHand(handedness);
-
-
-        if (!state || !state.tracked) {
-
-            return null;
-
-        }
-
-
-        return state.centerPosition.clone();
-
+        return state?.tracked ? state.centerPosition.clone() : null;
     }
-
-
-    // =================================
-    // CONSULTAR ESTADO GENERAL
-    // =================================
 
     function getStatus() {
-
         return {
-
             sessionActive,
-
-            leftHand: hands.some(
-
-                state =>
-
-                    state.handedness === 'left' &&
-
-                    state.tracked
-
-            ),
-
-            rightHand: hands.some(
-
-                state =>
-
-                    state.handedness === 'right' &&
-
-                    state.tracked
-
-            ),
-
-            totalConnected: hands.filter(
-
-                state => state.connected
-
-            ).length,
-
-            totalTracked: hands.filter(
-
-                state => state.tracked
-
-            ).length,
-
-            totalPinching: hands.filter(
-
-                state => state.pinching
-
-            ).length
-
+            leftHand: hands.some(state => state.handedness === 'left' && state.tracked),
+            rightHand: hands.some(state => state.handedness === 'right' && state.tracked),
+            totalConnected: hands.filter(state => state.connected).length,
+            totalTracked: hands.filter(state => state.tracked).length,
+            totalPinching: hands.filter(state => state.pinching).length
         };
-
     }
-
-
-    // =================================
-    // LIBERAR RECURSOS
-    // =================================
 
     function dispose() {
-
-        if (disposed) {
-
-            return;
-
-        }
-
-
+        if (disposed) return;
         disposed = true;
 
-
-        renderer.xr.removeEventListener(
-
-            'sessionstart',
-
-            handleSessionStart
-
-        );
-
-
-        renderer.xr.removeEventListener(
-
-            'sessionend',
-
-            handleSessionEnd
-
-        );
-
+        renderer.xr.removeEventListener('sessionstart', handleSessionStart);
+        renderer.xr.removeEventListener('sessionend', handleSessionEnd);
 
         hands.forEach(state => {
+            const eventMap = [
+                ['pinchstart', state.listeners.pinchStart],
+                ['pinchend', state.listeners.pinchEnd],
+                ['selectstart', state.listeners.selectStart],
+                ['selectend', state.listeners.selectEnd],
+                ['connected', state.listeners.connected],
+                ['disconnected', state.listeners.disconnected]
+            ];
 
-            state.hand.removeEventListener(
-
-                'connected',
-
-                state.listeners.connected
-
-            );
-
-
-            state.hand.removeEventListener(
-
-                'disconnected',
-
-                state.listeners.disconnected
-
-            );
-
+            for (const [name, listener] of eventMap) {
+                state.controller.removeEventListener(name, listener);
+                state.hand.removeEventListener(name, listener);
+            }
 
             scene.remove(state.hand);
-
+            scene.remove(state.controller);
+            state.laser.geometry.dispose();
+            state.laser.material.dispose();
+            state.cursor.geometry.dispose();
+            state.cursor.material.dispose();
+            state.hand.clear();
+            state.controller.clear();
         });
 
-
-        console.log(
-
-            '[XR] Sistema de seguimiento liberado.'
-
-        );
-
+        console.log('[XR] Sistema XR liberado correctamente.');
     }
 
-
-    // =================================
-    // API PÚBLICA
-    // =================================
-
-    console.log(
-
-        '[XR] Sistema de manos preparado correctamente.'
-
-    );
-
+    console.log('[XR] Sistema XR preparado correctamente.');
 
     return {
-
         hands,
-
         update,
-
         getHand,
-
         getHandPosition,
-
         isPinching,
-
         getStatus,
-
         dispose
-
     };
-
 }

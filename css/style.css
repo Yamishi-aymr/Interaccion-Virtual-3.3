@@ -1447,44 +1447,277 @@ button:focus-visible {
 }
 
 /* =====================================================
-   CONTROLES WEBXR - BOTON PARA SALIR DEL MODO VR
+   MODO INMERSIVO WEBXR
+   Al iniciar VR, se oculta la página convencional y el
+   laboratorio ocupa el viewport completo. Al salir,
+   se retira la clase .xr-active y vuelve el sitio normal.
 ===================================================== */
 
-#vr-dom-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10000;
-    pointer-events: none;
-    display: flex;
-    justify-content: flex-end;
-    align-items: flex-start;
-    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right));
+html.xr-active,
+body.xr-active {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
 }
 
-#exit-vr-button {
-    pointer-events: auto;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    min-height: 48px;
-    padding: 12px 18px;
-    border: 1px solid rgba(255, 255, 255, 0.45);
-    border-radius: 14px;
-    background: rgba(73, 61, 103, 0.92);
-    color: #fff;
-    font: 700 15px/1.2 'Segoe UI', Arial, sans-serif;
-    box-shadow: 0 5px 22px rgba(20, 20, 40, 0.35);
-    cursor: pointer;
-    touch-action: manipulation;
+body.xr-active #main-navbar,
+body.xr-active #inicio,
+body.xr-active #categorias,
+body.xr-active #instrucciones,
+body.xr-active .technology-section,
+body.xr-active #autor {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
 
-#exit-vr-button:active {
-    transform: scale(0.96);
-    background: rgba(52, 44, 78, 0.98);
+body.xr-active .laboratory-section {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483000 !important;
+    display: block !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #080D1B !important;
 }
 
-/* DOM Overlay solo muestra el control mientras la sesión VR está activa. */
-body.webxr-active #exit-vr-button {
-    display: inline-flex;
+body.xr-active .laboratory-section > .container {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+body.xr-active .section-heading,
+body.xr-active .laboratory-header,
+body.xr-active .compatibility-panel,
+body.xr-active .laboratory-actions {
+    display: none !important;
+}
+
+body.xr-active .laboratory-card {
+    position: static !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+body.xr-active #scene-container {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483001 !important;
+    display: block !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #080D1B !important;
+}
+
+body.xr-active #scene-container canvas {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    outline: none !important;
+    touch-action: none !important;
+}
+
+body.xr-active #loading-screen {
+    display: none !important;
+}
+
+/* El emulador dibuja sus controles por encima de la página.
+   No aplicar transform/filter a los ancestros del canvas. */
+body.xr-active,
+body.xr-active .laboratory-section,
+body.xr-active .laboratory-section > .container,
+body.xr-active .laboratory-card {
+    transform: none !important;
+    filter: none !important;
+    perspective: none !important;
+}
+
+@media (max-width: 767px) {
+    body.xr-active #scene-container {
+        height: 100dvh !important;
+    }
+}
+
+
+/* =====================================================
+   AJUSTE WEBXR EMULATOR - CAPAS SEGURAS
+   La interfaz del emulador (barra superior y controles)
+   debe poder dibujarse por encima del laboratorio.
+===================================================== */
+
+html.xr-active,
+body.xr-active {
+    overflow: hidden !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+}
+
+body.xr-active .laboratory-section {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #080D1B !important;
+}
+
+body.xr-active .laboratory-section > .container {
+    position: relative !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+body.xr-active .laboratory-card {
+    position: relative !important;
+    z-index: 2 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+body.xr-active #scene-container {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 3 !important;
+    display: block !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #080D1B !important;
+}
+
+body.xr-active #scene-container canvas {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 1 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    touch-action: none !important;
+}
+
+/* No crear contextos de apilamiento que tapen overlays externos. */
+body.xr-active,
+body.xr-active .laboratory-section,
+body.xr-active .laboratory-section > .container,
+body.xr-active .laboratory-card,
+body.xr-active #scene-container {
+    transform: none !important;
+    filter: none !important;
+    perspective: none !important;
+}
+
+/* Mantener ocultas las secciones de la web durante la sesión,
+   sin elevar el laboratorio por encima de la interfaz del emulador. */
+body.xr-active #main-navbar,
+body.xr-active #inicio,
+body.xr-active #categorias,
+body.xr-active #instrucciones,
+body.xr-active .technology-section,
+body.xr-active #autor {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+
+/* =====================================================
+   AJUSTE FINAL: CANVAS WEBXR A VIEWPORT COMPLETO
+   El canvas se mueve temporalmente a document.body desde
+   main.js durante la sesión, evitando límites de Bootstrap.
+   z-index bajo para no tapar la interfaz del emulador.
+===================================================== */
+
+html.xr-active,
+body.xr-active {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #080D1B !important;
+}
+
+body.xr-active > #vr-renderer-canvas {
+    position: fixed !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    z-index: 0 !important;
+    pointer-events: auto !important;
+}
+
+/* La sección puede seguir siendo visible para el código,
+   pero no debe imponer dimensiones al canvas separado. */
+body.xr-active .laboratory-section,
+body.xr-active .laboratory-section > .container,
+body.xr-active .laboratory-card,
+body.xr-active #scene-container {
+    overflow: visible !important;
+    transform: none !important;
+    filter: none !important;
+    perspective: none !important;
 }

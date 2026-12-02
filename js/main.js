@@ -35,7 +35,7 @@ import {
     finishRemoteAttempt,
     cancelRemoteAttempt,
     isApiConfigured
-} from './api.js?v=20261201-2';
+} from './api.js?v=20261202-vercel-proxy-1';
 
 
 // =============================================

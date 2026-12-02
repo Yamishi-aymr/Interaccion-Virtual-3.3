@@ -1,12 +1,11 @@
 /*
  * PRACTICA 3.3 - CLIENTE REST
- * La URL permanece vacía hasta desplegar FastAPI/Vercel.
- * Mientras esté vacía, el aula funciona en modo local sin bloquear el juego.
+ * Las solicitudes REST se envían mediante el proxy HTTPS de Vercel.
  */
 
 export const API_CONFIG = {
-    // Ejemplo futuro: https://TU-PROYECTO.vercel.app/api
-    baseUrl: '',
+    // Proxy REST publicado en Vercel.
+    baseUrl: 'https://vrproxy-nine.vercel.app/api',
     timeoutMs: 12000
 };
 

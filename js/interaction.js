@@ -25,11 +25,11 @@ import * as THREE from 'three';
 const INTERACTION_CONFIG = {
 
     // Distancia máxima para seleccionar una figura.
-    grabDistance: 0.48,
+    grabDistance: 0.30,
 
     // Distancia para considerar que una figura
     // está siendo manipulada.
-    selectionDistance: 0.55,
+    selectionDistance: 0.36,
 
     // Velocidad máxima al soltar un objeto.
     maxReleaseSpeed: 3.5,
@@ -62,7 +62,9 @@ export function createInteractionSystem({
 
     objects,
 
-    camera = null
+    camera = null,
+
+    hud = null
 
 }) {
 
@@ -239,9 +241,7 @@ export function createInteractionSystem({
      */
     function raycastHandObjects(handState) {
 
-        if (!handState || !handState.tracked || !handState.controller) {
-            return null;
-        }
+        if (!handState || !handState.tracked || !handState.controller) return null;
 
         const controller = handState.controller;
         controller.updateMatrixWorld(true);
@@ -249,22 +249,22 @@ export function createInteractionSystem({
         const origin = new THREE.Vector3();
         const rayDirection = new THREE.Vector3();
         controller.getWorldPosition(origin);
-        // En WebXR los target-ray spaces apuntan hacia -Z local.
         rayDirection.set(0, 0, -1).transformDirection(controller.matrixWorld);
-
         if (rayDirection.lengthSq() < 0.0001) return null;
-
         rayDirection.normalize();
+
         raycaster.set(origin, rayDirection);
         raycaster.near = 0.03;
-        raycaster.far = 3.6;
+        raycaster.far = 5.0;
 
-        const meshes = objects
-            .filter(isGrabbable)
-            .map(object => object.mesh);
+        const buttonIntersections = hud?.buttons?.length
+            ? raycaster.intersectObjects(hud.buttons, false)
+            : [];
+        const buttonHit = buttonIntersections[0] || null;
 
-        const intersections = raycaster.intersectObjects(meshes, true);
-        const hit = intersections.find(intersection => {
+        const meshes = objects.filter(isGrabbable).map(object => object.mesh);
+        const objectIntersections = raycaster.intersectObjects(meshes, true);
+        const objectHit = objectIntersections.find(intersection => {
             let node = intersection.object;
             while (node) {
                 const owner = objects.find(object => object.mesh === node);
@@ -272,30 +272,37 @@ export function createInteractionSystem({
                 node = node.parent;
             }
             return false;
-        });
+        }) || null;
 
-        // El láser y cursor siguen el rayo de cada controlador.
+        const buttonIsNearest = Boolean(
+            buttonHit && (!objectHit || buttonHit.distance <= objectHit.distance)
+        );
+        const nearestDistance = buttonIsNearest
+            ? buttonHit.distance
+            : (objectHit?.distance ?? raycaster.far);
+
         if (handState.laser) {
             handState.laser.visible = true;
-            handState.laser.scale.z = hit ? hit.distance : raycaster.far;
+            handState.laser.scale.z = nearestDistance;
         }
         if (handState.cursor) {
-            handState.cursor.visible = Boolean(hit);
-            if (hit) {
-                handState.cursor.position.set(0, 0, -hit.distance);
-            } else {
-                handState.cursor.position.set(0, 0, -raycaster.far);
-            }
+            handState.cursor.visible = Boolean(buttonHit || objectHit);
+            handState.cursor.position.set(0, 0, -nearestDistance);
         }
 
-        if (!hit) return null;
+        if (hud?.setHoveredButton) {
+            hud.setHoveredButton(buttonIsNearest ? buttonHit.object : null);
+        }
 
-        let node = hit.object;
+        if (buttonIsNearest || !objectHit) return null;
+
+        let node = objectHit.object;
         while (node) {
             const owner = objects.find(object => object.mesh === node);
             if (owner && isGrabbable(owner)) return owner;
             node = node.parent;
         }
+
         return null;
     }
 
@@ -623,46 +630,120 @@ export function createInteractionSystem({
 
     }
 
+    // =============================================
+// RAYCASTING EXCLUSIVO PARA BOTONES DEL HUD
+// =============================================
+
+function raycastHandButtons(handState) {
+
+    if (
+        !handState ||
+        !handState.tracked ||
+        !handState.controller ||
+        !hud ||
+        !hud.buttons ||
+        hud.buttons.length === 0
+    ) {
+        return null;
+    }
+
+    const controller = handState.controller;
+
+    controller.updateMatrixWorld(true);
+
+    const origin = new THREE.Vector3();
+    const rayDirection = new THREE.Vector3();
+
+    controller.getWorldPosition(origin);
+
+    rayDirection
+        .set(0, 0, -1)
+        .transformDirection(controller.matrixWorld)
+        .normalize();
+
+    raycaster.set(origin, rayDirection);
+
+    raycaster.near = 0.03;
+    raycaster.far = 5.0;
+
+    const intersections = raycaster.intersectObjects(
+        hud.buttons,
+        false
+    );
+
+    if (intersections.length === 0) {
+        return null;
+    }
+
+    return intersections[0];
+
+}
 
     // =================================
     // PROCESAR EVENTOS XR
     // =================================
 
+    function resolveEventHandState(event, handStates) {
+        const byIndex = Number.isInteger(event.handIndex)
+            ? handStates.find(hand => hand.index === event.handIndex) || xr.getHandByIndex?.(event.handIndex)
+            : null;
+        const bySide = handStates.find(hand => hand.handedness === event.hand)
+            || xr.getHand(event.hand);
+        const source = event.handState || byIndex || bySide;
+
+        // El evento pinchstart se genera únicamente después de validar las
+        // articulaciones. Su posición es una instantánea válida aunque la
+        // lista xrData.hands todavía no incluya esa mano en este frame.
+        const eventPosition = event.position?.isVector3
+            ? event.position.clone()
+            : source?.centerPosition?.clone?.();
+
+        if (!eventPosition) return null;
+
+        return {
+            ...(source || {}),
+            index: Number.isInteger(event.handIndex) ? event.handIndex : source?.index,
+            handedness: event.hand || source?.handedness || 'right',
+            tracked: true,
+            pinching: true,
+            centerPosition: eventPosition,
+            controller: event.controller || source?.controller,
+            laser: source?.laser,
+            cursor: source?.cursor
+        };
+    }
+
     function processXREvents(events, handStates) {
-
-        if (!events || events.length === 0) {
-
-            return;
-
-        }
-
+        if (!events || events.length === 0) return;
 
         events.forEach(event => {
-
-            const handState = handStates.find(
-                hand => hand.handedness === event.hand || hand.index === event.handIndex
-            ) || xr.getHand(event.hand);
-
-
             if (event.type === 'pinchstart') {
+                const handState = resolveEventHandState(event, handStates);
 
-                if (handState && handState.tracked) {
-
-                    grabObject(handState);
-
+                if (!handState) {
+                    console.warn('[INTERACTION] Pinza detectada sin pose válida; se omite este evento.');
+                    return;
                 }
 
-            }
+                console.log('[INTERACTION] Pinza recibida:', {
+                    hand: handState.handedness,
+                    tracked: handState.tracked,
+                    index: handState.index,
+                    position: handState.centerPosition.toArray()
+                });
 
+                const buttonHit = raycastHandButtons(handState);
+                if (buttonHit && hud?.activateButton) {
+                    hud.activateButton(buttonHit.object);
+                } else {
+                    grabObject(handState);
+                }
+            }
 
             if (event.type === 'pinchend') {
-
-                releaseObject(event.hand);
-
+                releaseObject(event.hand || xr.getHandByIndex?.(event.handIndex)?.handedness);
             }
-
         });
-
     }
 
 

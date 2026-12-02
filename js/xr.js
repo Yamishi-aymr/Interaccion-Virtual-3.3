@@ -141,6 +141,7 @@ export function createXRSystem(renderer, scene) {
             return false;
         }
 
+        state.hand.updateMatrixWorld(true);
         thumb.getWorldPosition(state.thumbPosition);
         index.getWorldPosition(state.indexPosition);
         if (wrist) wrist.getWorldPosition(state.wristPosition);
@@ -179,7 +180,9 @@ export function createXRSystem(renderer, scene) {
                     hand: state.handedness,
                     controller: state.controller,
                     handIndex: state.index,
-                    position: state.centerPosition.clone()
+                    position: state.centerPosition.clone(),
+                    tracked: true,
+                    handState: state
                 };
             }
             return null;
@@ -203,7 +206,9 @@ export function createXRSystem(renderer, scene) {
                 controller: state.controller,
                 handIndex: state.index,
                 position: state.centerPosition.clone(),
-                distance
+                distance,
+                tracked: true,
+                handState: state
             };
         }
 
@@ -222,7 +227,9 @@ export function createXRSystem(renderer, scene) {
                 controller: state.controller,
                 handIndex: state.index,
                 position: state.centerPosition.clone(),
-                distance
+                distance,
+                tracked: true,
+                handState: state
             };
         }
         return null;
@@ -232,11 +239,9 @@ export function createXRSystem(renderer, scene) {
         const data = event?.data || {};
         state.connected = true;
 
-        if (data.hand) {
-            state.inputSource = data;
-            state.handedness = data.handedness || state.handedness;
-            state.hand.visible = true;
-        }
+        state.inputSource = data;
+        state.handedness = data.handedness || state.handedness;
+        if (data.hand) state.hand.visible = true;
 
         state.controller.visible = true;
         console.log(`[XR] Fuente conectada: ${state.handedness}`);
@@ -268,18 +273,25 @@ export function createXRSystem(renderer, scene) {
         state.listeners.connected = event => handleConnected(state, event);
         state.listeners.disconnected = () => handleDisconnected(state);
 
-        const eventMap = [
+        // Los eventos de pinza pertenecen a XRHand; los eventos de
+        // selección/conexión pertenecen al XRController. No registrar
+        // los mismos listeners en ambos objetos evita eventos duplicados.
+        const handEventMap = [
             ['pinchstart', state.listeners.pinchStart],
-            ['pinchend', state.listeners.pinchEnd],
+            ['pinchend', state.listeners.pinchEnd]
+        ];
+        const controllerEventMap = [
             ['selectstart', state.listeners.selectStart],
             ['selectend', state.listeners.selectEnd],
             ['connected', state.listeners.connected],
             ['disconnected', state.listeners.disconnected]
         ];
 
-        for (const [name, listener] of eventMap) {
-            state.controller.addEventListener(name, listener);
+        for (const [name, listener] of handEventMap) {
             state.hand.addEventListener(name, listener);
+        }
+        for (const [name, listener] of controllerEventMap) {
+            state.controller.addEventListener(name, listener);
         }
     });
 
@@ -331,8 +343,15 @@ export function createXRSystem(renderer, scene) {
         return { hands: currentHands, events };
     }
 
-    function getHand(handedness) {
-        return hands.find(state => state.handedness === handedness) || null;
+    function getHand(handednessOrIndex) {
+        if (Number.isInteger(handednessOrIndex)) {
+            return hands.find(state => state.index === handednessOrIndex) || null;
+        }
+        return hands.find(state => state.handedness === handednessOrIndex) || null;
+    }
+
+    function getHandByIndex(index) {
+        return hands.find(state => state.index === index) || null;
     }
 
     function isPinching(handedness) {
@@ -374,8 +393,8 @@ export function createXRSystem(renderer, scene) {
             ];
 
             for (const [name, listener] of eventMap) {
-                state.controller.removeEventListener(name, listener);
-                state.hand.removeEventListener(name, listener);
+                const isHandEvent = name === 'pinchstart' || name === 'pinchend';
+                (isHandEvent ? state.hand : state.controller).removeEventListener(name, listener);
             }
 
             scene.remove(state.hand);
@@ -397,6 +416,7 @@ export function createXRSystem(renderer, scene) {
         hands,
         update,
         getHand,
+        getHandByIndex,
         getHandPosition,
         isPinching,
         getStatus,

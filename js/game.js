@@ -2,7 +2,7 @@ import { SALON_BOUNDS } from './utils.js';
 
 
 /* =====================================================
-   PRACTICA 3.2 - INTERACCION VIRTUAL
+   PRACTICA 3.3 - INTERACCION VIRTUAL
    MODULO: GAME.JS
 
    Sistema de juego y clasificación.
@@ -98,6 +98,8 @@ export function createGameSystem({
     let completed = false;
 
     let elapsedTime = 0;
+
+    let lastReportedSecond = -1;
 
     let correctCount = 0;
 
@@ -690,7 +692,7 @@ export function createGameSystem({
         started = true;
 
         paused = false;
-
+        lastReportedSecond = Math.floor(elapsedTime);
 
         console.log('[GAME] Práctica iniciada.');
 
@@ -745,6 +747,12 @@ export function createGameSystem({
 
 
         elapsedTime += deltaTime;
+
+        const currentSecond = Math.floor(elapsedTime);
+        if (currentSecond !== lastReportedSecond) {
+            lastReportedSecond = currentSecond;
+            emitUpdate('tick');
+        }
 
     }
 
@@ -1014,6 +1022,7 @@ export function createGameSystem({
         completed = false;
 
         elapsedTime = 0;
+        lastReportedSecond = -1;
 
         correctCount = 0;
 

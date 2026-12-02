@@ -16,13 +16,13 @@ import { createPhysicsWorld } from './physics.js';
 
 import { createLaboratoryScene } from './scene.js';
 
-import { createXRSystem } from './xr.js?v=20261202-1';
+import { createXRSystem } from './xr.js?v=20261202-pinch-timer-fix-1';
 
-import { createInteractionSystem } from './interaction.js?v=20261202-1';
+import { createInteractionSystem } from './interaction.js?v=20261202-pinch-timer-fix-1';
 
 import { createGameSystem } from './game.js';
 
-import { createHUD } from './hud.js?v=20261201-2';
+import { createHUD } from './hud.js?v=20261202-pinch-timer-fix-1';
 
 import { createAudioSystem } from './audio.js';
 
@@ -451,6 +451,18 @@ function initializeHUD() {
 
     hud = createHUD(camera, {
 
+        scene,
+
+        onStart: () => {
+            if (!game) return;
+            const stats = game.getStats();
+            if (stats.started) {
+                game.resume();
+            } else {
+                game.start();
+            }
+        },
+
         onReset: () => {
 
             resetApplication();
@@ -486,7 +498,9 @@ function initializeInteraction() {
 
         objects: laboratory.objects,
 
-        camera
+        camera,
+
+        hud
 
     });
 
@@ -838,14 +852,12 @@ function initializeVRButton() {
             audio.initialize();
 
 
-            if (game.getStats().started) {
-
+            // La sesión VR no inicia automáticamente la práctica.
+            // El usuario pulsa COMENZAR en el panel físico del pizarrón.
+            if (game.getStats().started && game.getStats().paused) {
                 game.resume();
-
-            } else {
-
-                game.start();
-
+            } else if (!game.getStats().started) {
+                console.log('[MAIN] Esperando que se pulse COMENZAR en el pizarrón.');
             }
 
 
@@ -1254,6 +1266,10 @@ function animate() {
     // =================================
 
     game.update(deltaTime);
+
+    // Actualizar también el tiempo transcurrido, aunque no haya
+    // clasificaciones nuevas. HUD limita el redibujado a 0.15 s.
+    hud.updateStats(game.getStats());
 
 
     // =================================

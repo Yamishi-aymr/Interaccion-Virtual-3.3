@@ -1,8 +1,8 @@
 
 /* =====================================================
-   PRACTICA 3.2 - INTERACCION VIRTUAL
+   PRACTICA 3.3 - INTERACCION VIRTUAL
    MODULO: HUD.JS
-   Panel tridimensional de información.
+   Panel de pizarrón con cronómetro y controles 3D.
 ===================================================== */
 
 import * as THREE from 'three';
@@ -56,155 +56,96 @@ function drawPanel(context, stats, width, height) {
 
     context.clearRect(0, 0, width, height);
 
+    // Fondo claro coordinado con el aula y el HUD.
+    const background = context.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, '#F4F8FC');
+    background.addColorStop(1, '#DCEAF4');
 
-    // Fondo.
-    const gradient = context.createLinearGradient(
-        0, 0, width, height
-    );
+    context.fillStyle = background;
+    context.beginPath();
+    context.roundRect(8, 8, width - 16, height - 16, 28);
+    context.fill();
 
-    gradient.addColorStop(0, '#101B38');
-
-    gradient.addColorStop(1, '#080D1B');
-
-
-    context.fillStyle = gradient;
-
-    context.fillRect(0, 0, width, height);
-
-
-    // Borde.
-    context.strokeStyle = '#7865FF';
-
-    context.lineWidth = 7;
-
-    context.strokeRect(8, 8, width - 16, height - 16);
-
+    context.strokeStyle = '#28A9C7';
+    context.lineWidth = 9;
+    context.beginPath();
+    context.roundRect(10, 10, width - 20, height - 20, 26);
+    context.stroke();
 
     // Encabezado.
-    context.fillStyle = '#28D9FF';
+    context.fillStyle = '#14243D';
+    context.font = 'bold 43px Arial';
+    context.fillText('Salon Interactivo ·  3.3', 48, 72);
 
-    context.font = 'bold 37px Arial';
+    context.fillStyle = '#52677F';
+    context.font = 'bold 25px Arial';
+    context.fillText('PANEL DE CLASIFICACIÓN', 48, 112);
 
-    context.fillText('LABORATORIO VR', 45, 65);
+    // Progreso general.
+    context.fillStyle = '#14243D';
+    context.font = 'bold 36px Arial';
+    context.fillText(`PROGRESO  ${stats.correct} / ${stats.total}`, 48, 190);
 
+    const barX = 48;
+    const barY = 218;
+    const barWidth = 928;
+    const barHeight = 25;
 
-    context.fillStyle = '#A4AEC8';
+    context.fillStyle = '#C5D5E2';
+    context.beginPath();
+    context.roundRect(barX, barY, barWidth, barHeight, 12);
+    context.fill();
 
-    context.font = '23px Arial';
+    const percentage = Math.max(0, Math.min(100, stats.progress?.percentage || 0));
+    context.fillStyle = '#20AFCB';
+    context.beginPath();
+    context.roundRect(barX, barY, barWidth * percentage / 100, barHeight, 12);
+    context.fill();
 
-    context.fillText('CLASIFICACION DE FIGURAS', 45, 105);
-
-
-    // Progreso.
+    // Tarjeta central del cronómetro: siempre visible y con alto contraste.
     context.fillStyle = '#FFFFFF';
+    context.beginPath();
+    context.roundRect(300, 285, 424, 205, 24);
+    context.fill();
 
-    context.font = 'bold 42px Arial';
+    context.strokeStyle = '#7865FF';
+    context.lineWidth = 5;
+    context.beginPath();
+    context.roundRect(300, 285, 424, 205, 24);
+    context.stroke();
 
-    context.fillText(
-        `PROGRESO: ${stats.correct} / ${stats.total}`,
-        45,
-        195
-    );
-
-
-    // Barra de progreso.
-    const barX = 45;
-
-    const barY = 225;
-
-    const barWidth = 930;
-
-    const barHeight = 24;
-
-
-    context.fillStyle = '#263553';
-
-    context.fillRect(
-        barX,
-        barY,
-        barWidth,
-        barHeight
-    );
-
-
-    context.fillStyle = '#28D9FF';
-
-    context.fillRect(
-        barX,
-        barY,
-        barWidth * (stats.progress?.percentage || 0) / 100,
-        barHeight
-    );
-
-
-    // Cronómetro.
-    context.fillStyle = '#A78BFA';
-
-    context.font = 'bold 42px Arial';
-
-    context.fillText('TIEMPO', 45, 335);
-
-
-    context.fillStyle = '#FFFFFF';
-
-    context.font = 'bold 58px Arial';
-
-    context.fillText(
-        stats.formattedTime || '00:00',
-        45,
-        405
-    );
-
-
-    // Aciertos.
-    context.fillStyle = '#35E6A1';
-
-    context.font = 'bold 34px Arial';
-
-    context.fillText(
-        `ACIERTOS: ${stats.correct}`,
-        45,
-        485
-    );
-
-
-    // Errores.
-    context.fillStyle = '#FF5577';
-
-    context.fillText(
-        `ERRORES: ${stats.errors}`,
-        520,
-        485
-    );
-
-
-    // Precisión.
-    context.fillStyle = '#FFFFFF';
-
+    context.textAlign = 'center';
+    context.fillStyle = '#52677F';
     context.font = 'bold 30px Arial';
+    context.fillText('TIEMPO TRANSCURRIDO', 512, 338);
 
-    context.fillText(
-        `PRECISION: ${stats.accuracy}%`,
-        45,
-        560
-    );
+    context.fillStyle = '#14243D';
+    context.font = 'bold 104px Arial';
+    context.fillText(stats.formattedTime || '00:00', 512, 445);
+    context.textAlign = 'left';
 
+    // Indicadores inferiores.
+    context.fillStyle = '#16865F';
+    context.font = 'bold 34px Arial';
+    context.fillText(`ACIERTOS: ${stats.correct}`, 55, 555);
 
-    // Mensaje final.
-    if (stats.completed) {
+    context.fillStyle = '#C34462';
+    context.fillText(`ERRORES: ${stats.errors}`, 540, 555);
 
-        context.fillStyle = '#35E6A1';
+    context.fillStyle = '#52677F';
+    context.font = 'bold 28px Arial';
+    context.fillText(`PRECISIÓN: ${stats.accuracy}%`, 55, 625);
 
-        context.font = 'bold 30px Arial';
+    let status = 'PULSA COMENZAR PARA INICIAR';
+    if (stats.completed) status = 'PRÁCTICA COMPLETADA';
+    else if (stats.paused) status = 'PRÁCTICA EN PAUSA';
+    else if (stats.started) status = 'PRÁCTICA EN CURSO';
 
-        context.fillText(
-            'PRACTICA COMPLETADA',
-            45,
-            635
-        );
-
-    }
-
+    context.textAlign = 'right';
+    context.fillStyle = stats.completed ? '#16865F' : '#52677F';
+    context.font = 'bold 24px Arial';
+    context.fillText(status, 970, 625);
+    context.textAlign = 'left';
 }
 
 
@@ -215,52 +156,51 @@ function drawPanel(context, stats, width, height) {
 function createButtonTexture(label, color) {
 
     const canvas = document.createElement('canvas');
-
     canvas.width = 512;
-
-    canvas.height = 160;
-
+    canvas.height = 164;
 
     const context = canvas.getContext('2d');
+    context.clearRect(0, 0, canvas.width, canvas.height);
 
+    const gradient = context.createLinearGradient(0, 0, 512, 164);
+    gradient.addColorStop(0, '#F8FBFE');
+    gradient.addColorStop(1, '#DCEAF4');
 
-    context.fillStyle = '#101B38';
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.roundRect(7, 7, 498, 150, 24);
+    context.fill();
 
-    context.fillRect(0, 0, 512, 160);
-
-
+    context.shadowColor = color;
+    context.shadowBlur = 10;
     context.strokeStyle = color;
-
     context.lineWidth = 8;
-
-    context.strokeRect(5, 5, 502, 150);
-
-
-    context.fillStyle = '#FFFFFF';
-
-    context.font = 'bold 43px Arial';
+    context.beginPath();
+    context.roundRect(10, 10, 492, 144, 21);
+    context.stroke();
+    context.shadowBlur = 0;
 
     context.textAlign = 'center';
-
     context.textBaseline = 'middle';
-
-    context.fillText(label, 256, 80);
-
+    context.font = 'bold 46px Arial';
+    context.fillStyle = '#14243D';
+    context.fillText(label, 256, 84);
 
     const texture = new THREE.CanvasTexture(canvas);
-
     texture.colorSpace = THREE.SRGBColorSpace;
-
+    texture.anisotropy = 4;
     return texture;
-
 }
-
 
 // =============================================
 // CREAR SISTEMA HUD
 // =============================================
 
 export function createHUD(camera, {
+
+    scene = null,
+
+    onStart = null,
 
     onReset = null,
 
@@ -276,8 +216,22 @@ export function createHUD(camera, {
     group.name = 'VR-HUD';
 
 
-    // El panel queda unido a la cámara.
-    camera.add(group);
+    // Panel y botones quedan juntos en el pizarrón, frente al usuario.
+    // El grupo está en la pared opuesta a los contenedores.
+    const buttonGroup = new THREE.Group();
+    buttonGroup.name = 'VR-Classroom-Controls';
+    buttonGroup.position.set(0, 1.68, 4.02);
+    buttonGroup.rotation.y = Math.PI;
+
+    if (scene) {
+        scene.add(buttonGroup);
+    } else {
+        console.warn('[HUD] No se proporcionó scene; los controles no podrán montarse en la pared.');
+    }
+
+    // El panel es hijo del grupo del pizarrón, no de la cámara.
+    // Así el cronómetro queda visible junto a los botones en el aula.
+    buttonGroup.add(group);
 
 
     // =================================
@@ -310,9 +264,9 @@ export function createHUD(camera, {
 
         new THREE.PlaneGeometry(
 
-            HUD_CONFIG.panelWidth,
+            2.50,
 
-            HUD_CONFIG.panelHeight
+            1.18
 
         ),
 
@@ -322,13 +276,9 @@ export function createHUD(camera, {
 
 
     panel.position.set(
-
         0,
-
-        0.05,
-
-        -HUD_CONFIG.panelDistance
-
+        0.66,
+        0.10
     );
 
 
@@ -338,104 +288,92 @@ export function createHUD(camera, {
 
 
     // =================================
-    // BOTONES
+    // BOTONES 3D EN LA PARED DEL PIZARRÓN
     // =================================
 
     function createButton(label, color, x, action) {
 
-        const buttonGroup = new THREE.Group();
-
-
-        const texture = createButtonTexture(
-
-            label,
-
-            color
-
-        );
-
-
+        const texture = createButtonTexture(label, color);
         const material = new THREE.MeshBasicMaterial({
-
             map: texture,
-
             transparent: true,
-
             side: THREE.DoubleSide,
-
-            depthTest: false
-
+            depthWrite: false,
+            toneMapped: false
         });
 
-
         const mesh = new THREE.Mesh(
-
-            new THREE.PlaneGeometry(action === 'exit' ? 0.62 : 0.38, action === 'exit' ? 0.19 : 0.12),
-
+            new THREE.PlaneGeometry(0.78, 0.25),
             material
-
         );
 
-
-        mesh.position.z = 0.002;
-
-        mesh.renderOrder = 1001;
-
+        // Mismo tamaño y distribución horizontal del proyecto de referencia.
+        mesh.position.set(x, -0.43, 0.11);
+        mesh.renderOrder = 1100;
+        mesh.userData.action = action;
+        mesh.userData.type = 'vr-button';
+        mesh.userData.label = label;
+        mesh.userData.cooldown = false;
+        mesh.userData.baseColor = 0xffffff;
+        mesh.userData.hoverColor = 0xbde9ff;
+        mesh.userData.texture = texture;
 
         buttonGroup.add(mesh);
-
-
-        buttonGroup.position.set(
-
-            x,
-
-            -0.49,
-
-            -HUD_CONFIG.panelDistance
-
-        );
-
-
-        buttonGroup.userData.action = action;
-
-        buttonGroup.userData.label = label;
-
-        buttonGroup.userData.cooldown = false;
-
-
-        group.add(buttonGroup);
-
-
-        return buttonGroup;
-
+        return mesh;
     }
 
+    const startButton = createButton(
+        'COMENZAR',
+        '#28D9FF',
+        -0.88,
+        'start'
+    );
 
     const resetButton = createButton(
-
         'REINICIAR',
-
-        '#28D9FF',
-
-        -0.22,
-
+        '#7865FF',
+        0,
         'reset'
-
     );
-
 
     const exitButton = createButton(
-
         'SALIR VR',
-
-        '#FF5577',
-
-        0.22,
-
+        '#A78BFA',
+        0.88,
         'exit'
-
     );
 
+    const buttons = [startButton, resetButton, exitButton];
+
+    function activateButton(button) {
+        if (!button || button.userData.cooldown || disposed) return false;
+
+        button.userData.cooldown = true;
+        button.material.color.setHex(0xbde9ff);
+
+        const action = button.userData.action;
+        console.log(`[HUD] Botón activado: ${button.userData.label}`);
+
+        if (action === 'start' && typeof onStart === 'function') onStart();
+        if (action === 'reset' && typeof onReset === 'function') onReset();
+        if (action === 'exit' && typeof onExit === 'function') onExit();
+
+        setTimeout(() => {
+            if (!disposed) {
+                button.userData.cooldown = false;
+                button.material.color.setHex(0xffffff);
+            }
+        }, 650);
+
+        return true;
+    }
+
+    function setHoveredButton(chosen) {
+        buttons.forEach(button => {
+            if (button.userData.cooldown) return;
+            button.material.color.setHex(chosen === button ? 0xbde9ff : 0xffffff);
+        });
+    }
 
     // =================================
     // ESTADO
@@ -459,7 +397,11 @@ export function createHUD(camera, {
 
         },
 
-        completed: false
+        completed: false,
+
+        started: false,
+
+        paused: false
 
     };
 
@@ -488,16 +430,28 @@ export function createHUD(camera, {
     // =================================
 
     function updateStats(stats) {
+        if (!stats || disposed) return;
 
-        currentStats = {
+        const previous = currentStats;
+        currentStats = { ...currentStats, ...stats };
 
-            ...currentStats,
+        const visibleStateChanged =
+            previous.formattedTime !== currentStats.formattedTime ||
+            previous.correct !== currentStats.correct ||
+            previous.errors !== currentStats.errors ||
+            previous.total !== currentStats.total ||
+            previous.accuracy !== currentStats.accuracy ||
+            previous.completed !== currentStats.completed ||
+            previous.started !== currentStats.started ||
+            previous.paused !== currentStats.paused ||
+            previous.progress?.percentage !== currentStats.progress?.percentage;
 
-            ...stats
-
-        };
-
-
+        // Refrescar al instante al iniciar/reiniciar y cuando cambia el
+        // segundo mostrado. No depende de que ocurra una clasificación.
+        if (visibleStateChanged) {
+            refreshPanel();
+            updateAccumulator = 0;
+        }
     }
 
 
@@ -524,159 +478,6 @@ export function createHUD(camera, {
 
     }
 
-
-    // =================================
-    // DETECTAR BOTÓN POR PROXIMIDAD
-    // =================================
-
-    function checkButton(handState) {
-
-        if (!handState || !handState.tracked) {
-
-            return;
-
-        }
-
-
-        const handPosition = handState.centerPosition;
-
-
-        const buttons = [
-
-            resetButton,
-
-            exitButton
-
-        ];
-
-
-        for (const button of buttons) {
-
-            const worldPosition = new THREE.Vector3();
-
-            button.getWorldPosition(worldPosition);
-
-
-            const distance = handPosition.distanceTo(
-
-                worldPosition
-
-            );
-
-
-            if (distance <= HUD_CONFIG.pinchDistance) {
-
-                if (button.userData.cooldown) {
-
-                    continue;
-
-                }
-
-
-                button.userData.cooldown = true;
-
-
-                if (button.userData.action === 'reset') {
-
-                    if (typeof onReset === 'function') {
-
-                        onReset();
-
-                    }
-
-                }
-
-
-                if (button.userData.action === 'exit') {
-
-                    if (typeof onExit === 'function') {
-
-                        onExit();
-
-                    }
-
-                }
-
-
-                setTimeout(() => {
-
-                    button.userData.cooldown = false;
-
-                }, 700);
-
-
-                break;
-
-            }
-
-        }
-
-    }
-
-
-    // =================================
-    // ACTUALIZAR INTERACCIÓN CON BOTONES
-    // =================================
-
-    function updateHandButtons(xr) {
-
-        if (!xr) {
-
-            return;
-
-        }
-
-
-        const hands = [
-
-            xr.getHand('left'),
-
-            xr.getHand('right')
-
-        ];
-
-
-        hands.forEach(hand => {
-
-            if (!hand) {
-
-                return;
-
-            }
-
-
-            const handId = hand.handedness;
-
-
-            const pinching =
-
-                hand.tracked && hand.pinching;
-
-
-            // Ejecutar solamente al comenzar la pinza.
-            if (
-
-                pinching &&
-
-                !previousPinching[handId]
-
-            ) {
-
-                checkButton(hand);
-
-            }
-
-
-            previousPinching[handId] = pinching;
-
-        });
-
-    }
-
-
-    // =================================
-    // ACTUALIZAR HUD
-    // =================================
 
     // =============================================
     // ACTIVAR SALIDA MEDIANTE LA MIRADA
@@ -745,7 +546,6 @@ export function createHUD(camera, {
         }
 
 
-        updateHandButtons(xr);
         updateGazeExit(deltaTime, xr);
 
     }
@@ -757,7 +557,9 @@ export function createHUD(camera, {
 
     function setVisible(visible) {
 
-        group.visible = Boolean(visible);
+        const show = Boolean(visible);
+        group.visible = show;
+        buttonGroup.visible = show;
 
     }
 
@@ -777,10 +579,11 @@ export function createHUD(camera, {
 
         disposed = true;
 
-        camera.remove(group);
+        buttonGroup.remove(group);
+        if (scene) scene.remove(buttonGroup);
 
-
-        group.traverse(object => {
+        const resourceGroups = [group, buttonGroup];
+        resourceGroups.forEach(resourceGroup => resourceGroup.traverse(object => {
 
             if (object.geometry) {
 
@@ -812,7 +615,7 @@ export function createHUD(camera, {
 
             }
 
-        });
+        }));
 
 
         console.log('[HUD] Recursos liberados.');
@@ -830,6 +633,14 @@ export function createHUD(camera, {
     return {
 
         group,
+
+        buttonGroup,
+
+        buttons,
+
+        activateButton,
+
+        setHoveredButton,
 
         update,
 

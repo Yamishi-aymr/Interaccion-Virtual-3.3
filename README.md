@@ -65,3 +65,8 @@ Esta versión amplía la práctica 3.2 mediante la preparación de un sistema de
 
 Integrar el aula virtual con un backend desarrollado en FastAPI y una base de datos MySQL en AWS RDS, permitiendo registrar intentos, clasificaciones y tiempos, así como visualizar los resultados desde un dashboard remoto mediante WebSockets seguros.
 
+## Tecnologías
+
+URL de Monitor en Tiempo Real: https://yamishi-aymr.github.io/VR-Monitor/
+
+

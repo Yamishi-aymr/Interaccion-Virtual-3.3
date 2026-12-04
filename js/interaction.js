@@ -29,7 +29,7 @@ const INTERACTION_CONFIG = {
 
     // Distancia para considerar que una figura
     // está siendo manipulada.
-    selectionDistance: 0.36,
+    selectionDistance: 0.42,
 
     // Velocidad máxima al soltar un objeto.
     maxReleaseSpeed: 3.5,
@@ -319,23 +319,36 @@ export function createInteractionSystem({
             return grabbedObjects.get(handId).object;
         }
 
-        // Primero se utiliza el rayo del controlador/mano, como en el proyecto
-        // de referencia. Si no hay intersección, se conserva el agarre por proximidad.
-        const rayObject = raycastHandObjects(handState);
-        if (rayObject && isGrabbable(rayObject)) {
-            selectedObjects.set(handId, rayObject);
-            rayObject.mesh.userData.selected = true;
-            console.log(`[INTERACTION] Seleccionado por rayo: ${rayObject.categoryName}`);
-            return rayObject;
+        // IMPORTANTE:
+        // El rayo se conserva para apuntador/láser y para los botones del HUD,
+        // pero NO autoriza agarrar figuras. Las figuras solo se pueden tomar
+        // cuando la mano está físicamente dentro del rango de proximidad.
+        const handPosition = handState.centerPosition?.isVector3
+            ? handState.centerPosition
+            : handState.position;
+
+        if (
+            !handPosition?.isVector3 ||
+            !Number.isFinite(handPosition.x) ||
+            !Number.isFinite(handPosition.y) ||
+            !Number.isFinite(handPosition.z)
+        ) {
+            return null;
         }
 
-        const nearest = findNearestObject(handState.centerPosition, handState);
+        const nearest = findNearestObject(handPosition, handState);
         const object = nearest.object;
-        if (!object || !isGrabbable(object)) return null;
+        if (!object || !isGrabbable(object)) {
+            console.log('[INTERACTION] No hay figuras dentro del alcance de la mano.');
+            return null;
+        }
 
         selectedObjects.set(handId, object);
         object.mesh.userData.selected = true;
-        console.log(`[INTERACTION] Seleccionado por proximidad: ${object.categoryName}`);
+        console.log(
+            `[INTERACTION] Seleccionado por proximidad: ${object.categoryName} ` +
+            `(distancia: ${nearest.distance.toFixed(3)} m)`
+        );
         return object;
     }
 
@@ -345,7 +358,18 @@ export function createInteractionSystem({
 
     function grabObject(handState) {
 
-        if (!handState || !handState.tracked) {
+        if (
+            !handState ||
+            !handState.tracked ||
+            !handState.centerPosition?.isVector3 ||
+            !Number.isFinite(handState.centerPosition.x) ||
+            !Number.isFinite(handState.centerPosition.y) ||
+            !Number.isFinite(handState.centerPosition.z)
+        ) {
+
+            console.warn(
+                '[INTERACTION] Agarre omitido: la mano no tiene una posición 3D válida.'
+            );
 
             return false;
 
@@ -492,10 +516,46 @@ export function createInteractionSystem({
         }
 
 
+        // Immersive Web Emulator puede entregar temporalmente un estado de
+        // mano sin centerPosition durante una actualización XR. No intentar
+        // clonar una posición inexistente: se conserva el agarre y se omite
+        // únicamente este fotograma. Si se pierde el tracking, el bloque de
+        // liberación de update() se encarga de soltar el objeto.
+        // xr.update() publica la posición actual como `position`.
+        // Los eventos de pinza, en cambio, usan `centerPosition`.
+        // Aceptamos ambos nombres para que el agarre siga la mano
+        // durante todos los fotogramas, no solo en el evento inicial.
+        const handPosition =
+            handState.centerPosition?.isVector3
+                ? handState.centerPosition
+                : handState.position;
+
+        if (
+            !handPosition?.isVector3 ||
+            !Number.isFinite(handPosition.x) ||
+            !Number.isFinite(handPosition.y) ||
+            !Number.isFinite(handPosition.z) ||
+            !grabData.offset?.isVector3
+        ) {
+
+            if (!grabData.invalidPoseWarningShown) {
+                console.warn(
+                    `[INTERACTION] Pose temporal inválida para ${handId}; se omite este fotograma.`
+                );
+                grabData.invalidPoseWarningShown = true;
+            }
+
+            return;
+
+        }
+
+        grabData.invalidPoseWarningShown = false;
+
+
         // Posición deseada del objeto.
         const targetPosition =
 
-            handState.centerPosition.clone().add(
+            handPosition.clone().add(
 
                 grabData.offset
 
@@ -526,7 +586,7 @@ export function createInteractionSystem({
 
         grabData.velocity.subVectors(
 
-            handState.centerPosition,
+            handPosition,
 
             grabData.previousHandPosition
 
@@ -544,14 +604,14 @@ export function createInteractionSystem({
 
         grabData.previousHandPosition.copy(
 
-            handState.centerPosition
+            handPosition
 
         );
 
 
         grabData.lastHandPosition.copy(
 
-            handState.centerPosition
+            handPosition
 
         );
 

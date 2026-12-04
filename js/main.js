@@ -6,6 +6,7 @@
    Three.js + Cannon-es + WebXR + Hand Tracking
 ===================================================== */
 
+
 import * as THREE from 'three';
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -115,6 +116,96 @@ let disposed = false;
 let xrCanvasOriginalParent = null;
 let xrCanvasOriginalNextSibling = null;
 let xrCanvasOriginalStyle = null;
+
+// =============================================
+// DIAGNOSTICO TEMPORAL WEBXR / WEBGL
+// =============================================
+const XR_DIAGNOSTICS = {
+    enabled: true,
+    frameCount: 0,
+    lastReport: 0,
+    lastRenderError: null,
+    contextLost: false,
+    session: null
+};
+
+function getXRDiagnosticState() {
+    const gl = renderer?.getContext?.();
+    const session = renderer?.xr?.getSession?.() || XR_DIAGNOSTICS.session;
+    const drawingBuffer = gl ? {
+        width: gl.drawingBufferWidth,
+        height: gl.drawingBufferHeight,
+        contextLost: gl.isContextLost()
+    } : null;
+
+    return {
+        presenting: Boolean(renderer?.xr?.isPresenting),
+        sessionActive: Boolean(session),
+        visibilityState: session?.visibilityState || 'no-session',
+        inputSources: session?.inputSources?.length ?? 0,
+        handSources: session ? Array.from(session.inputSources).filter(source => Boolean(source.hand)).length : 0,
+        animationFrames: XR_DIAGNOSTICS.frameCount,
+        rendererCalls: renderer?.info?.render?.calls ?? null,
+        triangles: renderer?.info?.render?.triangles ?? null,
+        drawingBuffer
+    };
+}
+
+function reportXRDiagnostic(label, extra = {}) {
+    if (!XR_DIAGNOSTICS.enabled) return;
+    console.log(`[XR DIAGNOSTIC] ${label}`, {
+        time: new Date().toISOString(),
+        ...getXRDiagnosticState(),
+        ...extra
+    });
+}
+
+function installXRDiagnostics() {
+    if (!renderer?.domElement) return;
+
+    const canvas = renderer.domElement;
+    const gl = renderer.getContext();
+
+    canvas.addEventListener('webglcontextlost', event => {
+        XR_DIAGNOSTICS.contextLost = true;
+        console.error('[XR DIAGNOSTIC] WEBGL CONTEXT LOST', {
+            statusMessage: event.statusMessage || 'sin mensaje',
+            state: getXRDiagnosticState()
+        });
+        // No se llama preventDefault: no alteramos el comportamiento de recuperación.
+    }, false);
+
+    canvas.addEventListener('webglcontextrestored', () => {
+        XR_DIAGNOSTICS.contextLost = false;
+        reportXRDiagnostic('WEBGL CONTEXT RESTORED');
+    }, false);
+
+    document.addEventListener('visibilitychange', () => {
+        reportXRDiagnostic('DOCUMENT VISIBILITY CHANGE', {
+            documentVisibility: document.visibilityState
+        });
+    });
+
+    window.addEventListener('error', event => {
+        console.error('[XR DIAGNOSTIC] WINDOW ERROR', {
+            message: event.message,
+            filename: event.filename,
+            line: event.lineno,
+            column: event.colno
+        });
+    });
+
+    window.addEventListener('unhandledrejection', event => {
+        console.error('[XR DIAGNOSTIC] UNHANDLED PROMISE REJECTION', event.reason);
+    });
+
+    // Consultas puntuales al contexto; no modifican el estado gráfico.
+    reportXRDiagnostic('DIAGNOSTICS INSTALLED', {
+        webglVersion: gl ? (gl instanceof WebGL2RenderingContext ? 'WebGL2' : 'WebGL1') : 'unknown',
+        renderer: gl?.getParameter?.(gl.RENDERER) || 'unknown',
+        vendor: gl?.getParameter?.(gl.VENDOR) || 'unknown'
+    });
+}
 
 
 // =============================================
@@ -303,6 +394,8 @@ function initializeScene() {
     xrCanvasOriginalStyle = renderer.domElement.getAttribute('style') || '';
     container.appendChild(renderer.domElement);
 
+    installXRDiagnostics();
+
 
     // Controles de escritorio.
     controls = new OrbitControls(
@@ -385,6 +478,26 @@ async function initializeLaboratory() {
         physics
 
     );
+    // ==========================================
+    // DIAGNOSTICO DE CONTENEDORES Y FIGURAS
+    // ==========================================
+
+    window.__VR_DEBUG__ = {
+        containers: laboratory.containers,
+        objects: laboratory.objects
+    };
+
+    console.log(
+        "[VR DIAGNOSTIC] Contenedores:",
+        laboratory.containers
+    );
+
+    console.log(
+        "[VR DIAGNOSTIC] Figuras:",
+        laboratory.objects
+    );
+
+    console.log("[VR DIAGNOSTIC] Diagnóstico disponible.");
 
 
     // Se retiran los letreros flotantes de las mesas.
@@ -846,6 +959,17 @@ function initializeVRButton() {
 
             );
 
+            XR_DIAGNOSTICS.session = renderer.xr.getSession();
+            reportXRDiagnostic('XR SESSION START');
+
+            XR_DIAGNOSTICS.session?.addEventListener('visibilitychange', () => {
+                reportXRDiagnostic('XR SESSION VISIBILITY CHANGE');
+            });
+            XR_DIAGNOSTICS.session?.addEventListener('end', () => {
+                reportXRDiagnostic('XR SESSION END EVENT');
+                XR_DIAGNOSTICS.session = null;
+            }, { once: true });
+
             // Cambiar de la página web al modo inmersivo de pantalla completa.
             placeCanvasForXR();
 
@@ -892,6 +1016,9 @@ function initializeVRButton() {
                 '[MAIN] Sesión inmersiva finalizada.'
 
             );
+
+            reportXRDiagnostic('XR SESSION END HANDLER');
+            XR_DIAGNOSTICS.session = null;
 
             // Restaurar la navegación y el diseño normal de la página.
             restoreCanvasAfterXR();
@@ -1219,104 +1346,63 @@ function handleResize() {
 // =============================================
 
 function animate() {
+    if (disposed) return;
 
-    if (disposed) {
-
-        return;
-
-    }
-
+    XR_DIAGNOSTICS.frameCount++;
 
     // THREE.Timer reemplaza a THREE.Clock en versiones recientes.
     clock.update();
+    const deltaTime = Math.min(clock.getDelta(), 0.05);
 
-    const deltaTime = Math.min(
-        clock.getDelta(),
-        0.05
-    );
+    try {
+        // INTERACCIÓN DE MANOS
+        interaction.update(deltaTime);
 
+        // MOTOR FÍSICO
+        physics.step(deltaTime);
 
-    // =================================
-    // INTERACCIÓN DE MANOS
-    // =================================
+        // SINCRONIZAR MALLAS
+        physics.syncAll(laboratory.objects);
 
-    interaction.update(deltaTime);
+        // SISTEMA DE JUEGO
+        game.update(deltaTime);
+        hud.updateStats(game.getStats());
 
+        // ACTUALIZAR HUD Y EFECTOS
+        hud.update(deltaTime, xr);
+        effects.update(deltaTime);
 
-    // =================================
-    // MOTOR FÍSICO
-    // =================================
+        // CONTROLES DE ESCRITORIO
+        if (!renderer.xr.isPresenting) {
+            controls.update();
+            clampDesktopCamera();
+        }
 
-    physics.step(deltaTime);
+        // RENDERIZAR
+        renderer.render(scene, camera);
 
-
-    // =================================
-    // SINCRONIZAR MALLAS
-    // =================================
-
-    physics.syncAll(
-
-        laboratory.objects
-
-    );
-
-
-    // =================================
-    // SISTEMA DE JUEGO
-    // =================================
-
-    game.update(deltaTime);
-
-    // Actualizar también el tiempo transcurrido, aunque no haya
-    // clasificaciones nuevas. HUD limita el redibujado a 0.15 s.
-    hud.updateStats(game.getStats());
-
-
-    // =================================
-    // ACTUALIZAR HUD
-    // =================================
-
-    hud.update(
-
-        deltaTime,
-
-        xr
-
-    );
-
-
-    // =================================
-    // EFECTOS
-    // =================================
-
-    effects.update(deltaTime);
-
-
-    // =================================
-    // CONTROLES DE ESCRITORIO
-    // =================================
-
-    if (!renderer.xr.isPresenting) {
-
-        controls.update();
-
-        clampDesktopCamera();
-
+    } catch (error) {
+        if (XR_DIAGNOSTICS.lastRenderError !== error) {
+            XR_DIAGNOSTICS.lastRenderError = error;
+            console.error('[XR DIAGNOSTIC] ERROR DURANTE EL CICLO ANIMATE', error, getXRDiagnosticState());
+        }
+        // Se vuelve a lanzar para conservar el comportamiento original y hacer visible el error.
+        throw error;
     }
 
-
-    // =================================
-    // RENDERIZAR
-    // =================================
-
-    renderer.render(
-
-        scene,
-
-        camera
-
-    );
-
+    // Informe limitado a uno cada dos segundos para no saturar la consola.
+    const now = performance.now();
+    if (XR_DIAGNOSTICS.enabled && now - XR_DIAGNOSTICS.lastReport >= 2000) {
+        XR_DIAGNOSTICS.lastReport = now;
+        reportXRDiagnostic('ANIMATION LOOP HEARTBEAT', {
+            deltaTime,
+            canvasConnected: renderer.domElement.isConnected,
+            canvasRect: (() => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+            })()
+        });
+    }
 }
 
 
@@ -1501,6 +1587,8 @@ async function initializeApplication() {
 
         // 15. Activar animación.
         renderer.setAnimationLoop(animate);
+
+        reportXRDiagnostic('ANIMATION LOOP STARTED');
 
 
         initialized = true;

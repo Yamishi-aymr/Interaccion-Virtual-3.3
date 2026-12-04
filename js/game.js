@@ -36,7 +36,9 @@ const GAME_CONFIG = {
 
     maximumContainerHeight: 1.15,
 
-    fallLimit: -2,
+    // Si una figura cae al nivel del piso, se devuelve a su mesa de origen.
+    // El centro del objeto se recupera antes de que quede perdida en el suelo.
+    fallLimit: 0.45,
 
     boundaryLimit: 9,
 
@@ -193,54 +195,53 @@ export function createGameSystem({
      * se encuentra dentro de un recipiente.
      */
 
-    function findContainer(object) {
+        function findContainer(object) {
 
-        const position = object.body.position;
+        const p = object?.body?.position;
 
-
-        for (const container of containers) {
-
-            const bounds = container.physics.bounds;
-
-
-            const insideX =
-
-                position.x >= bounds.minX + GAME_CONFIG.containerMargin &&
-
-                position.x <= bounds.maxX - GAME_CONFIG.containerMargin;
-
-
-            const insideZ =
-
-                position.z >= bounds.minZ + GAME_CONFIG.containerMargin &&
-
-                position.z <= bounds.maxZ - GAME_CONFIG.containerMargin;
-
-
-            const insideY =
-
-                position.y >=
-
-                bounds.minY + GAME_CONFIG.minimumContainerHeight &&
-
-                position.y <=
-
-                bounds.minY + GAME_CONFIG.maximumContainerHeight;
-
-
-            if (insideX && insideZ && insideY) {
-
-                return container;
-
-            }
-
+        if (!p || ![p.x, p.y, p.z].every(Number.isFinite)) {
+            return null;
         }
 
+        // Usa las mismas medidas con las que scene.js construye cada caja
+        return containers.find(c =>
+            Math.abs(p.x - c.position.x) <= c.width / 2 &&
+            Math.abs(p.z - c.position.z) <= c.depth / 2 &&
+            p.y >= c.position.y - 0.1 &&
+            p.y <= c.position.y + c.height + 0.15
+        ) || null;
+    }
+    // Convertir identificadores/códigos a una clave única de categoría.
+    // El prefijo del código (ESF/CUB/PIR/HEX) prevalece sobre etiquetas visibles.
+    function normalizeCategory(value) {
+        if (value === null || value === undefined) return null;
 
-        return null;
+        const raw = String(value).trim().toLowerCase();
+        const compact = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]/g, '');
 
+        const aliases = {
+            esf: 'sphere', esfera: 'sphere', esferas: 'sphere', sphere: 'sphere', spheres: 'sphere',
+            cub: 'cube', cubo: 'cube', cubos: 'cube', cube: 'cube', cubes: 'cube',
+            pir: 'pyramid', piramide: 'pyramid', piramides: 'pyramid', pyramid: 'pyramid', pyramids: 'pyramid',
+            hex: 'hexagonalPrism', prismahexagonal: 'hexagonalPrism', prismashexagonales: 'hexagonalPrism',
+            hexagonalprism: 'hexagonalPrism', hexagonalprisms: 'hexagonalPrism'
+        };
+
+        return aliases[compact] || null;
     }
 
+    function getObjectCategory(object) {
+        const codePrefix = String(object?.code || object?.id || '').trim().toUpperCase().split('-')[0];
+        const fromCode = normalizeCategory(codePrefix);
+        return fromCode || normalizeCategory(object?.category) || normalizeCategory(object?.categoryName);
+    }
+
+    function getContainerCategory(container) {
+        return normalizeCategory(container?.category) ||
+            normalizeCategory(container?.categoryName) ||
+            normalizeCategory(container?.physics?.name);
+    }
 
     // =================================
     // VALIDAR CLASIFICACIÓN
@@ -261,7 +262,17 @@ export function createGameSystem({
         }
 
 
-        if (object.category === container.category) {
+        const objectCategory = getObjectCategory(object);
+        const containerCategory = getContainerCategory(container);
+
+        console.log('[GAME] Validando clasificación:', {
+            objeto: object.code || object.id,
+            categoriaObjeto: objectCategory,
+            contenedor: container.categoryName || container.id,
+            categoriaContenedor: containerCategory
+        });
+
+        if (objectCategory && containerCategory && objectCategory === containerCategory) {
 
             return {
 
@@ -278,7 +289,7 @@ export function createGameSystem({
 
             valid: false,
 
-            reason: 'incorrect-category'
+            reason: objectCategory && containerCategory ? 'incorrect-category' : 'unknown-category'
 
         };
 
@@ -424,6 +435,9 @@ export function createGameSystem({
 
         });
 
+        // Una clasificación incorrecta se contabiliza y después la figura
+        // regresa inmediatamente a su mesa de origen para volver a intentarlo.
+        recoverObject(object);
 
         return true;
 
@@ -483,10 +497,33 @@ export function createGameSystem({
         body.torque.set(0, 0, 0);
 
 
-        body.aabbNeedsUpdate = true;
+        // Sincronizar posiciones anteriores e interpoladas para evitar
+        // que Cannon conserve la posición del suelo durante el siguiente frame.
+        if (body.previousPosition?.copy) {
+            body.previousPosition.copy(body.position);
+        }
 
+        if (body.interpolatedPosition?.copy) {
+            body.interpolatedPosition.copy(body.position);
+        }
+
+        if (body.initPosition?.copy) {
+            body.initPosition.copy(body.position);
+        }
+
+        body.aabbNeedsUpdate = true;
         body.wakeUp();
 
+        // Sincronizar inmediatamente la representación visual.
+        if (object.mesh) {
+            object.mesh.position.copy(body.position);
+            object.mesh.quaternion.set(
+                body.quaternion.x,
+                body.quaternion.y,
+                body.quaternion.z,
+                body.quaternion.w
+            );
+        }
 
         // Limpiar estado.
         const state = objectStates.get(object.id);
@@ -550,131 +587,47 @@ export function createGameSystem({
     // PROCESAR CLASIFICACIÓN
     // =================================
 
-    function processObject(object, deltaTime) {
+        function processObject(object, deltaTime) {
 
-        if (object.isClassified) {
-
-            return;
-
-        }
-
+        if (object.isClassified) return;
 
         const state = objectStates.get(object.id);
 
-
-        // Detectar si el usuario está sujetando.
+        // Mientras la tengas en la mano no se valida
         if (object.isGrabbed) {
-
-            if (!state.wasGrabbed) {
-
-                state.attempts++;
-
-                state.attemptResolved = false;
-
-                state.stableTime = 0;
-
-                state.lastContainer = null;
-
-            }
-
-
-            state.wasGrabbed = true;
-
-            return;
-
-        }
-
-
-        // Detectar liberación.
-        if (state.wasGrabbed) {
-
-            state.wasGrabbed = false;
-
             state.stableTime = 0;
-
-        }
-
-
-        // No procesar mientras la figura todavía
-        // está en movimiento.
-        const speed = getObjectSpeed(object);
-
-
-        if (speed > GAME_CONFIG.stableVelocity) {
-
-            state.stableTime = 0;
-
+            state.attemptResolved = false;
             return;
-
         }
 
-
-        // Comprobar recipiente.
         const container = findContainer(object);
 
-
         if (!container) {
-
             state.stableTime = 0;
-
+            state.attemptResolved = false;
             return;
-
         }
 
-
-        // Esperar estabilización.
         state.stableTime += deltaTime;
 
+        if (state.stableTime < GAME_CONFIG.containerDwellTime) return;
 
-        if (state.stableTime < GAME_CONFIG.stableTime) {
+        const result = validateClassification(object, container);
+        const playing = started && !paused;
 
+        if (!result.valid) {
+            if (playing) {
+                registerError(object, container);   // cuenta el error y la regresa
+            } else {
+                recoverObject(object);              // solo la regresa
+            }
             return;
-
         }
 
-
-        // Evitar repetir el mismo intento.
-        if (state.attemptResolved) {
-
-            return;
-
+        if (playing) {
+            registerCorrect(object, container);
         }
-
-
-        // Validar categoría.
-        const result = validateClassification(
-
-            object,
-
-            container
-
-        );
-
-
-        if (result.valid) {
-
-            registerCorrect(
-
-                object,
-
-                container
-
-            );
-
-        } else {
-
-            registerError(
-
-                object,
-
-                container
-
-            );
-
-        }
-
     }
-
 
     // =================================
     // CRONÓMETRO
@@ -911,58 +864,25 @@ export function createGameSystem({
     // ACTUALIZAR SISTEMA
     // =================================
 
-    function update(deltaTime = 1 / 60) {
+       function update(deltaTime = 1 / 60) {
 
-        if (disposed || paused || completed || !started) {
+        if (disposed) return;
 
-            return;
+        const safeDelta = clamp(deltaTime, 0, 0.05);
 
-        }
+        updateTimer(safeDelta);   // ya ignora pausa y juego sin iniciar
 
-
-        const safeDelta = clamp(
-
-            deltaTime,
-
-            0,
-
-            0.05
-
-        );
-
-
-        // El cronómetro solo avanza después de start().
-        updateTimer(safeDelta);
-
-
-        // Procesar los veinte objetos.
         objects.forEach(object => {
 
-            if (object.isClassified) {
+            if (object.isClassified) return;
 
-                return;
-
+            // Figuras caídas fuera de los contenedores
+            if (!object.isGrabbed && !findContainer(object)) {
+                if (checkOutOfBounds(object)) return;
             }
 
-
-            // Recuperar piezas fuera del laboratorio.
-            if (checkOutOfBounds(object)) {
-
-                return;
-
-            }
-
-
-            processObject(
-
-                object,
-
-                safeDelta
-
-            );
-
+            processObject(object, safeDelta);
         });
-
     }
 
 

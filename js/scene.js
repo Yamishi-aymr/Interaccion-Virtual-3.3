@@ -57,7 +57,8 @@ const SCENE_CONFIG = {
 
     containerHeight: 0.58,
 
-    containerWallThickness: 0.06
+    containerWallThickness: 0.06, 
+        figureScale: 0.6  // 1 = tamaño original
 
 };
 
@@ -1251,6 +1252,47 @@ function createContainerVisual(
 
 
     // =================================
+    // SENSOR LÓGICO DE LA BOCA
+    // =================================
+    // El nodo queda como hijo del grupo visual para mantener la misma
+    // transformación que la caja. La detección se calcula en game.js
+    // usando el cruce descendente del plano superior y su abertura útil.
+
+    const categoryCode = {
+        sphere: 'ESF',
+        cube: 'CUB',
+        pyramid: 'PIR',
+        hexagonalPrism: 'HEX'
+    }[category];
+
+    const containerCode = `CONT-${categoryCode}`;
+    const sensorNode = new THREE.Object3D();
+    sensorNode.name = `SENSOR-${containerCode}`;
+    sensorNode.position.set(0, height, 0);
+    group.add(sensorNode);
+
+    const mouthSensor = {
+        id: `SENSOR-${containerCode}`,
+        // ID legible del contenedor y el ID numérico del backend son
+        // campos distintos; ambos quedan vinculados al mismo sensor.
+        containerId: containerCode,
+        backendContainerId: index + 1,
+        category,
+        // Vinculación explícita entre ID del contenedor y prefijo de figuras permitido.
+        allowedObjectPrefix: categoryCode,
+        allowedCategory: category,
+        node: sensorNode,
+        planeY: position.y + height,
+        minX: position.x - (width / 2 - thickness),
+        maxX: position.x + (width / 2 - thickness),
+        minZ: position.z - (depth / 2 - thickness),
+        maxZ: position.z + (depth / 2 - thickness),
+        width: width - thickness * 2,
+        depth: depth - thickness * 2
+    };
+
+
+    // =================================
     // ETIQUETA
     // =================================
 
@@ -1277,7 +1319,13 @@ function createContainerVisual(
 
     return {
 
+        // id numérico se conserva para el contrato de la API/MySQL.
         id: index + 1,
+        backendId: index + 1,
+        // Identificador estable para vincular caja, sensor y categoría.
+        code: containerCode,
+        containerId: containerCode,
+        sensor: mouthSensor,
 
         category: category.toLowerCase(),
 
@@ -1320,69 +1368,25 @@ function createContainerVisual(
 
 function createObjectGeometry(category) {
 
+    const s = SCENE_CONFIG.figureScale;
+
     switch (category) {
 
         case 'sphere':
-
-            return new THREE.SphereGeometry(
-
-                0.20,
-
-                24,
-
-                18
-
-            );
-
+            return new THREE.SphereGeometry(0.20 * s, 24, 18);
 
         case 'cube':
-
-            return new THREE.BoxGeometry(
-
-                0.38,
-
-                0.38,
-
-                0.38
-
-            );
-
+            return new THREE.BoxGeometry(0.38 * s, 0.38 * s, 0.38 * s);
 
         case 'pyramid':
-
-            return new THREE.ConeGeometry(
-
-                0.28,
-
-                0.48,
-
-                4
-
-            );
-
+            return new THREE.ConeGeometry(0.28 * s, 0.48 * s, 4);
 
         case 'hexagonalPrism':
-
-            return new THREE.CylinderGeometry(
-                0.22,
-                0.22,
-                0.38,
-                6,
-                1,
-                false
-            );
-
+            return new THREE.CylinderGeometry(0.22 * s, 0.22 * s, 0.38 * s, 6, 1, false);
 
         default:
-
-            throw new Error(
-
-                `Geometría desconocida: ${category}`
-
-            );
-
+            throw new Error(`Geometría desconocida: ${category}`);
     }
-
 }
 
 
@@ -1392,88 +1396,25 @@ function createObjectGeometry(category) {
 
 function getObjectPhysicsOptions(category) {
 
+    const s = SCENE_CONFIG.figureScale;
+
     switch (category) {
 
         case 'sphere':
-
-            return {
-
-                mass: 0.75,
-
-                shapeOptions: {
-
-                    radius: 0.20
-
-                }
-
-            };
-
+            return { mass: 0.75, shapeOptions: { radius: 0.20 * s } };
 
         case 'cube':
-
-            return {
-
-                mass: 0.95,
-
-                shapeOptions: {
-
-                    width: 0.38,
-
-                    height: 0.38,
-
-                    depth: 0.38
-
-                }
-
-            };
-
+            return { mass: 0.95, shapeOptions: { width: 0.38 * s, height: 0.38 * s, depth: 0.38 * s } };
 
         case 'pyramid':
-
-            return {
-
-                mass: 0.85,
-
-                shapeOptions: {
-
-                    width: 0.56,
-
-                    height: 0.48,
-
-                    depth: 0.56
-
-                }
-
-            };
-
+            return { mass: 0.85, shapeOptions: { width: 0.56 * s, height: 0.48 * s, depth: 0.56 * s } };
 
         case 'hexagonalPrism':
-
-            return {
-
-                mass: 0.90,
-
-                shapeOptions: {
-
-                    radius: 0.22,
-
-                    height: 0.38
-
-                }
-
-            };
-
+            return { mass: 0.90, shapeOptions: { radius: 0.22 * s, height: 0.38 * s } };
 
         default:
-
-            throw new Error(
-
-                `Física desconocida: ${category}`
-
-            );
-
+            throw new Error(`Física desconocida: ${category}`);
     }
-
 }
 
 
@@ -1505,7 +1446,7 @@ function getTableObjectPositions(table, count) {
 
             x: table.x + offset[0] + randomRange(-0.025, 0.025),
 
-            y: SCENE_CONFIG.tableHeight + 0.34,
+                        y: SCENE_CONFIG.tableHeight + 0.24,
 
             z: table.z + offset[1] + randomRange(-0.025, 0.025)
 
